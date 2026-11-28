@@ -79,14 +79,15 @@ function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==
 function formatSummaryDateLabel(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:iso}
 function extractSummaryArray(raw){
   if(Array.isArray(raw))return raw;
-  if(raw&&typeof raw==='object'){
-    for(const k of ['data','rows','summary','items','records']){
-      if(Array.isArray(raw[k]))return raw[k];
-    }
-    if(raw.result&&typeof raw.result==='object'){
-      for(const k of ['data','rows','summary','items','records']){
-        if(Array.isArray(raw.result[k]))return raw.result[k];
-      }
+  const queue=[raw],seen=new Set();
+  while(queue.length){
+    const cur=queue.shift();
+    if(!cur||typeof cur!=='object'||seen.has(cur))continue;
+    seen.add(cur);
+    if(Array.isArray(cur))return cur;
+    for(const v of Object.values(cur)){
+      if(Array.isArray(v))return v;
+      if(v&&typeof v==='object')queue.push(v);
     }
   }
   return [];

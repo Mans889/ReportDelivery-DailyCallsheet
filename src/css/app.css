@@ -9,3 +9,5 @@
 
 /* Final compact dashboard and aligned Box/TKBM controls */
 .kpi{min-width:0;padding:14px 12px}.kpi small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}.kpi b{white-space:nowrap;font-size:20px;line-height:1.1}.wideKpi b{font-size:19px}.boxTkbm{grid-template-columns:120px minmax(0,1fr);align-items:end}.boxTkbm>div{min-width:0}.boxQtyWrap,.boxTkbm>div:last-child{display:flex;flex-direction:column;justify-content:flex-end}.boxQty,.boxTkbmValue{height:46px;margin:0}.boxRate{min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:750px){.kpiGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi small{font-size:9px}.kpi b{font-size:17px}.boxTkbm{grid-template-columns:105px minmax(0,1fr)}}
+
+.boxQtyWrap{display:flex!important;flex-direction:column;justify-content:flex-end}.boxQtyCaption{min-height:14px;margin-top:5px;font-size:10px!important;color:#08745f;font-weight:900;white-space:nowrap}.boxQty,.boxTkbmValue{height:46px!important}.boxTkbm{align-items:end!important}

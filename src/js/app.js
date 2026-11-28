@@ -1,6 +1,6 @@
 import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[]},step=1,SUMMARY=[];const state={odo:{},admin:false};
+let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[]},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={};const state={odo:{},admin:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
 const BOOT_CACHE_KEY='callsheet_boot_cache_v1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -79,6 +79,10 @@ function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==
 function formatSummaryDateLabel(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:iso}
 function extractSummaryArray(raw){
   if(Array.isArray(raw))return raw;
+  if(raw&&typeof raw==='object'){
+    if(Array.isArray(raw.rows))return raw.rows;
+    if(raw.data&&typeof raw.data==='object'&&Array.isArray(raw.data.rows))return raw.data.rows;
+  }
   const queue=[raw],seen=new Set();
   while(queue.length){
     const cur=queue.shift();
@@ -92,9 +96,42 @@ function extractSummaryArray(raw){
   }
   return [];
 }
+function extractAreaTotals(raw){
+  const mapOut={};
+  const masterMap=(DATA.crews||[]).reduce((acc,c)=>{
+    const a=String(c.appArea||c.area||'').trim();
+    const u=String(c.crewId||c.plate||'').trim().toUpperCase();
+    if(a&&u){
+      if(!acc[a])acc[a]=new Set();
+      acc[a].add(u);
+    }
+    return acc;
+  },{});
+  Object.keys(masterMap).forEach(a=>{mapOut[a]=masterMap[a].size});
+  const src=(raw&&typeof raw==='object'&&raw.areaTotals&&typeof raw.areaTotals==='object')
+    ?raw.areaTotals
+    :(raw&&raw.data&&typeof raw.data==='object'&&raw.data.areaTotals&&typeof raw.data.areaTotals==='object'?raw.data.areaTotals:null);
+  if(src){
+    Object.keys(src).forEach(k=>{
+      const areaName=String(k||'').trim();
+      if(areaName)mapOut[areaName]=Number(src[k])||0;
+    });
+  }
+  return mapOut;
+}
+function ensureDriverFilterControl(){
+  const drvTable=id('driverSummaryTable');
+  if(!drvTable||id('summaryDriverFilter'))return;
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:6px 0 10px;flex-wrap:wrap;';
+  wrap.innerHTML=`<label for="summaryDriverFilter" style="font-size:12px;font-weight:700;color:#163a5f;">Filter Driver:</label><select id="summaryDriverFilter" style="min-width:190px;padding:7px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;color:#0f172a;"><option value="">Semua Driver</option></select>`;
+  drvTable.parentNode.insertBefore(wrap,drvTable);
+  id('summaryDriverFilter').onchange=renderSummary;
+}
 function applySummaryScreenLabels(){
   const screen=id('summaryScreen');
   if(!screen)return;
+  ensureDriverFilterControl();
   screen.querySelectorAll('h2,h3,.sectionTitle,.blockTitle,b,strong').forEach(el=>{
     if(el.children.length)return;
     const txt=String(el.textContent||'').trim();
@@ -112,7 +149,106 @@ function applySummaryScreenLabels(){
   });
 }
 function openSummaryGate(){id('summaryPin').value='';id('summaryPinError').textContent='';id('summaryPinModal').classList.remove('hidden');setTimeout(()=>id('summaryPin').focus(),50)}function closeSummaryPin(){id('summaryPinModal').classList.add('hidden')}function verifySummaryPin(){if(id('summaryPin').value!=='321123'){id('summaryPinError').textContent='Password salah.';return}closeSummaryPin();openSummaryUnlocked()}
-async function openSummaryUnlocked(){id('form').classList.add('hidden');id('progress').classList.add('hidden');id('summaryScreen').classList.remove('hidden');id('stepBadge').classList.add('hidden');applySummaryScreenLabels();await loadSummary();scrollTo({top:0,behavior:'smooth'})}function closeSummary(){id('summaryScreen').classList.add('hidden');id('form').classList.remove('hidden');id('progress').classList.remove('hidden');id('stepBadge').classList.remove('hidden');scrollTo({top:0})}async function loadSummary(){applySummaryScreenLabels();id('summaryLoading').classList.remove('hidden');id('summaryContent').classList.add('hidden');try{const raw=await api('summary');SUMMARY=extractSummaryArray(raw);fillSummaryFilters();renderSummary();id('summaryLoading').classList.add('hidden');id('summaryContent').classList.remove('hidden')}catch(e){id('summaryLoading').textContent='Gagal memuat: '+e.message}}function fillSummaryFilters(){const dates=[...new Set(SUMMARY.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse(),oldD=id('summaryDate').value;id('summaryDate').innerHTML='<option value="">Semua Tanggal</option>'+dates.map(x=>`<option value="${esc(x)}">${esc(formatSummaryDateLabel(x))}</option>`).join('');id('summaryDate').value=dates.includes(oldD)?oldD:'';const w=[...new Set(SUMMARY.map(x=>String(x.week||'').trim()).filter(Boolean))].sort((a,b)=>num(a)-num(b)),a=[...new Set(SUMMARY.map(x=>String(x.area||'').trim()).filter(Boolean))].sort(),oldW=id('summaryWeek').value,oldA=id('summaryArea').value;id('summaryWeek').innerHTML='<option value="">Semua Week</option>'+w.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');id('summaryArea').innerHTML='<option value="">Semua Area</option>'+a.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');id('summaryWeek').value=w.includes(oldW)?oldW:'';id('summaryArea').value=a.includes(oldA)?oldA:''}function renderSummary(){applySummaryScreenLabels();const selDate=id('summaryDate').value,selWeek=id('summaryWeek').value,selArea=id('summaryArea').value;const rows=SUMMARY.filter(x=>(!selDate||summaryDateKey(x.date)===selDate)&&(!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))&&(!selArea||String(x.area||'').trim()===selArea)),trips=new Set(rows.map(x=>x.trip)),stores=new Set(rows.filter(x=>x.store).map(x=>x.area+'|'+x.store)),muts=new Set(rows.filter(x=>x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim())).map(x=>x.trip||x.area+'|'+x.mutation));id('kpiUnit').textContent=trips.size;id('kpiOt').textContent=rows.reduce((a,x)=>a+Number(x.overtime||0),0);id('kpiStore').textContent=stores.size;id('kpiMutation').textContent=muts.size;id('kpiRp').textContent='Rp '+rp(rows.reduce((a,x)=>a+Number(x.reimbursement||0),0));const area={};rows.forEach(x=>{if(!area[x.area])area[x.area]={tr:new Set,ot:0,st:new Set,mu:new Set,rp:0};let a=area[x.area];a.tr.add(x.trip);a.ot+=Number(x.overtime||0);if(x.store)a.st.add(x.store);if(x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim()))a.mu.add(x.trip||x.mutation);a.rp+=Number(x.reimbursement||0)});id('areaSummaryTable').innerHTML='<thead><tr><th>Area</th><th>Unit</th><th>Overtime</th><th>Toko</th><th>Mutasi</th><th>Reimbursement</th></tr></thead><tbody>'+Object.keys(area).sort().map(k=>`<tr><td>${esc(k)}</td><td>${area[k].tr.size}</td><td>${area[k].ot}</td><td>${area[k].st.size}</td><td>${area[k].mu.size}</td><td>Rp ${rp(area[k].rp)}</td></tr>`).join('')+'</tbody>';const drv={};rows.forEach(x=>{let k=[x.week,x.date,x.area,x.unit,x.driver].join('|');if(!drv[k])drv[k]={...x,ot:0,rp:0};drv[k].ot+=Number(x.overtime||0);drv[k].rp+=Number(x.reimbursement||0)});id('driverSummaryTable').innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Tipe Unit</th><th>Driver</th><th>Overtime</th><th>Reimbursement</th></tr></thead><tbody>'+Object.values(drv).map(x=>`<tr><td>${esc(x.week)}</td><td>${esc(x.date)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${esc(x.driver)}</td><td>${x.ot}</td><td>Rp ${rp(x.rp)}</td></tr>`).join('')+'</tbody>'}
+async function openSummaryUnlocked(){id('form').classList.add('hidden');id('progress').classList.add('hidden');id('summaryScreen').classList.remove('hidden');id('stepBadge').classList.add('hidden');applySummaryScreenLabels();await loadSummary();scrollTo({top:0,behavior:'smooth'})}function closeSummary(){id('summaryScreen').classList.add('hidden');id('form').classList.remove('hidden');id('progress').classList.remove('hidden');id('stepBadge').classList.remove('hidden');scrollTo({top:0})}
+async function loadSummary(){
+  applySummaryScreenLabels();
+  id('summaryLoading').classList.remove('hidden');
+  id('summaryContent').classList.add('hidden');
+  try{
+    const raw=await api('summary');
+    SUMMARY=extractSummaryArray(raw);
+    SUMMARY_AREA_TOTALS=extractAreaTotals(raw);
+    fillSummaryFilters();
+    renderSummary();
+    id('summaryLoading').classList.add('hidden');
+    id('summaryContent').classList.remove('hidden');
+  }catch(e){
+    id('summaryLoading').textContent='Gagal memuat: '+e.message;
+  }
+}
+function fillSummaryFilters(){
+  const dates=[...new Set(SUMMARY.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse(),oldD=id('summaryDate').value;
+  id('summaryDate').innerHTML='<option value="">Semua Tanggal</option>'+dates.map(x=>`<option value="${esc(x)}">${esc(formatSummaryDateLabel(x))}</option>`).join('');
+  id('summaryDate').value=dates.includes(oldD)?oldD:'';
+  const w=[...new Set(SUMMARY.map(x=>String(x.week||'').trim()).filter(Boolean))].sort((a,b)=>num(a)-num(b)),
+        a=[...new Set([...Object.keys(SUMMARY_AREA_TOTALS),...SUMMARY.map(x=>String(x.area||'').trim())].filter(Boolean))].sort(),
+        oldW=id('summaryWeek').value,
+        oldA=id('summaryArea').value;
+  id('summaryWeek').innerHTML='<option value="">Semua Week</option>'+w.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  id('summaryArea').innerHTML='<option value="">Semua Area</option>'+a.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  id('summaryWeek').value=w.includes(oldW)?oldW:'';
+  id('summaryArea').value=a.includes(oldA)?oldA:'';
+  ensureDriverFilterControl();
+  const drvSel=id('summaryDriverFilter');
+  const oldDrv=drvSel?drvSel.value:'';
+  const drivers=[...new Set(SUMMARY.filter(x=>(!id('summaryArea').value||String(x.area||'').trim()===id('summaryArea').value)&&x.driver&&String(x.driver).trim()!=='-').map(x=>String(x.driver).trim()))].sort((x,y)=>x.localeCompare(y,'id'));
+  if(drvSel){
+    drvSel.innerHTML='<option value="">Semua Driver</option>'+drivers.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    drvSel.value=drivers.includes(oldDrv)?oldDrv:'';
+  }
+}
+function renderSummary(){
+  applySummaryScreenLabels();
+  const selDate=id('summaryDate').value,
+        selWeek=id('summaryWeek').value,
+        selArea=id('summaryArea').value,
+        selDriver=id('summaryDriverFilter')?.value||'';
+
+  const areaBaseRows=SUMMARY.filter(x=>(!selDate||summaryDateKey(x.date)===selDate)&&(!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))&&(!selArea||String(x.area||'').trim()===selArea));
+  const rows=areaBaseRows.filter(x=>!selDriver||String(x.driver||'').trim()===selDriver);
+
+  const trips=new Set(rows.map(x=>x.trip)),
+        stores=new Set(rows.filter(x=>x.store).map(x=>x.area+'|'+x.store)),
+        muts=new Set(rows.filter(x=>x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim())).map(x=>x.trip||x.area+'|'+x.mutation));
+
+  id('kpiUnit').textContent=trips.size;
+  id('kpiOt').textContent=rows.reduce((a,x)=>a+Number(x.overtime||0),0);
+  id('kpiStore').textContent=stores.size;
+  id('kpiMutation').textContent=muts.size;
+  id('kpiRp').textContent='Rp '+rp(rows.reduce((a,x)=>a+Number(x.reimbursement||0),0));
+
+  const area={};
+  areaBaseRows.forEach(x=>{
+    const areaKey=String(x.area||'').trim();
+    if(!areaKey)return;
+    if(!area[areaKey])area[areaKey]={area:areaKey,tr:new Set,ot:0,st:new Set,mu:new Set,rp:0};
+    const a=area[areaKey];
+    a.tr.add(x.trip);
+    a.ot+=Number(x.overtime||0);
+    if(x.store)a.st.add(x.store);
+    if(x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim()))a.mu.add(x.trip||x.mutation);
+    a.rp+=Number(x.reimbursement||0);
+  });
+
+  const sortedAreas=Object.values(area)
+    .map(item=>({
+      area:item.area,
+      unitCount:item.tr.size,
+      totalUnit:Number(SUMMARY_AREA_TOTALS[item.area]||0),
+      ot:item.ot,
+      storeCount:item.st.size,
+      mutCount:item.mu.size,
+      rp:item.rp
+    }))
+    .sort((a,b)=>b.unitCount-a.unitCount||b.rp-a.rp||a.area.localeCompare(b.area,'id'));
+
+  id('areaSummaryTable').innerHTML='<thead><tr><th>Area</th><th>Total Unit</th><th>Unit</th><th>Overtime</th><th>Toko</th><th>Mutasi</th><th>Reimbursement</th></tr></thead><tbody>'+sortedAreas.map(k=>{
+    const isComplete=k.totalUnit>0&&k.unitCount>=k.totalUnit;
+    const unitColor=isComplete?'#16a34a':'#dc2626';
+    return `<tr><td>${esc(k.area)}</td><td>${k.totalUnit}</td><td><span style="color:${unitColor};font-weight:700;">${k.unitCount}</span></td><td>${k.ot}</td><td>${k.storeCount}</td><td>${k.mutCount}</td><td>Rp ${rp(k.rp)}</td></tr>`;
+  }).join('')+'</tbody>';
+
+  const drv={};
+  rows.forEach(x=>{
+    const k=[x.week,x.date,x.area,x.unit,x.driver].join('|');
+    if(!drv[k])drv[k]={...x,ot:0,rp:0};
+    drv[k].ot+=Number(x.overtime||0);
+    drv[k].rp+=Number(x.reimbursement||0);
+  });
+
+  const sortedDrivers=Object.values(drv).sort((a,b)=>b.rp-a.rp||b.ot-a.ot||String(a.driver).localeCompare(String(b.driver),'id'));
+  id('driverSummaryTable').innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Tipe Unit</th><th>Driver</th><th>Overtime</th><th>Reimbursement</th></tr></thead><tbody>'+sortedDrivers.map(x=>`<tr><td>${esc(x.week)}</td><td>${esc(x.date)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${esc(x.driver)}</td><td>${x.ot}</td><td>Rp ${rp(x.rp)}</td></tr>`).join('')+'</tbody>';
+}
 function fakePhoto(t){const c=document.createElement('canvas');c.width=700;c.height=400;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,700,400);g.addColorStop(0,'#143e6a');g.addColorStop(1,'#43d4b1');x.fillStyle=g;x.fillRect(0,0,700,400);x.fillStyle='white';x.textAlign='center';x.font='bold 38px Arial';x.fillText('TEST EVIDENCE',350,180);x.font='24px Arial';x.fillText(t,350,230);return c.toDataURL('image/jpeg',.75)}
 function openAdmin(){if(state.admin){state.admin=false;id('adminFill').classList.add('hidden');id('adminLock').textContent='🔒';toast('Mode Admin dikunci kembali.');return}id('adminPin').value='';id('adminError').textContent='';id('adminModal').classList.remove('hidden')}function closeAdmin(){id('adminModal').classList.add('hidden')}function verify(){if(id('adminPin').value!=='9940')return id('adminError').textContent='PIN salah.';state.admin=true;id('adminFill').classList.remove('hidden');id('adminLock').textContent='🔓';closeAdmin()}
 function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}
@@ -139,7 +275,7 @@ id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));
 id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{id('mutationRows').classList.toggle('hidden',!id('mutation').checked);mutationMarkup();$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!id('mutation').checked))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
-id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=renderSummary;id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
+id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
 updateDeviceClock();setInterval(updateDeviceClock,1000);
 (async()=>{
   if(!id('date').value)id('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});

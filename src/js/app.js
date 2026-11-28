@@ -2,6 +2,7 @@ import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
 let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[]},step=1,SUMMARY=[];const state={odo:{},admin:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
+const BOOT_CACHE_KEY='callsheet_boot_cache_v1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const proper=v=>String(v||'').toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).trim();
 const plate=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const num=v=>Number(String(v||'').replace(/\D/g,''))||0;const rp=v=>new Intl.NumberFormat('id-ID').format(num(v));
@@ -37,7 +38,38 @@ function refreshStoreLists(){$$('.storeCard').forEach(b=>{const s=areaStores();b
 function validate1(){if(id('mutation').checked){const row=id('mutationRows').querySelector('.mutationRowV2');if(!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;}if(!id('date').value||!id('area').value||!id('crewId').value||!id('driver').value||!id('timeIn').value||!id('timeOut').value)return toast('Lengkapi semua field wajib.'),false;const a=num(id('kmStart').value),b=num(id('kmEnd').value);if(!a||!b||b<=a)return toast('KM Akhir wajib lebih besar dari KM Awal.'),false;if(!state.odo.start||!state.odo.end)return toast('Foto Odometer KM Awal dan KM Akhir wajib.'),false;return true}
 function overtimeFromInputs(){const a=String(id('timeIn').value||'').match(/(\d{1,2})[:.](\d{2})/),b=String(id('timeOut').value||'').match(/(\d{1,2})[:.](\d{2})/);if(!a||!b)return 0;let x=Number(a[1])*60+Number(a[2]),y=Number(b[1])*60+Number(b[2]);if(y<x)y+=1440;return Math.max(0,Math.ceil(((y-x)/60)-9.5))}
 let reasonFetchAt=0,reasonFetchPromise=null;function paintReasons(list){const sel=id('overtimeReason'),keep=sel.value,clean=[...new Set((list||[]).map(x=>String(x||'').trim()).filter(Boolean))];sel.innerHTML='<option value="">Pilih Reason Overtime</option>'+clean.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(clean.includes(keep))sel.value=keep;DATA.overtimeReasons=clean}async function refreshOvertimeReasons(force=false){const now=Date.now();if(!force&&now-reasonFetchAt<900)return;if(reasonFetchPromise)return reasonFetchPromise;reasonFetchAt=now;reasonFetchPromise=api('overtimeReasons').then(x=>{paintReasons(Array.isArray(x)?x:(x?.data||[]))}).catch(()=>{}).finally(()=>reasonFetchPromise=null);return reasonFetchPromise}function updateOvertimeReason(){const ot=overtimeFromInputs(),wrap=id('overtimeReasonWrap'),wasHidden=wrap.classList.contains('hidden');wrap.classList.toggle('hidden',ot<=0);if(ot<=0){id('overtimeReason').value='';return}if(wasHidden)refreshOvertimeReasons(true)}
-function validate2(){if(overtimeFromInputs()>0&&!id('overtimeReason').value)return toast('Reason Overtime wajib dipilih.'),false;const boxes=$$('.storeCard');if(!boxes.length)return false;for(const b of boxes){if(!b.querySelector('.sid').value||!b.querySelector('.sname').value)return toast('Lengkapi data toko.'),false;const boxQty=b.querySelector('.boxTkbm:not(.hidden) .boxQty');if(boxQty&&!num(boxQty.value))return toast('Total Box wajib diisi dan harus lebih dari 0.'),false;const manual=b.querySelector('.manualTkbm:not(.hidden) .cost'),limit=num(b._store?.tkbmLimit);if(manual&&limit&&num(manual.value)>limit)return toast('Biaya TKBM melebihi limit Rp '+rp(num(manual.value)-limit)+'.'),false;const parking=b.querySelector('[data-cost=parking] .cost'),parkingLimit=num(b._store?.parkingLimit);if(parking&&parkingLimit&&num(parking.value)>parkingLimit)return toast('Biaya Parkir Liar melebihi limit Rp '+rp(num(parking.value)-parkingLimit)+'.'),false;for(const row of b.querySelectorAll('[data-cost]'))if(!row.classList.contains('hidden')&&num(row.querySelector('.cost').value)>0&&!b._photos[row.dataset.cost])return toast(row.querySelector('label').textContent+': foto wajib.'),false}return true}
+function costRowAmount(row){
+  if(!row||row.classList.contains('hidden'))return 0;
+  if(row.dataset.cost==='tkbm'){
+    const boxMode=!row.querySelector('.boxTkbm')?.classList.contains('hidden');
+    return num(boxMode?row.querySelector('.boxTkbmValue')?.value:row.querySelector('.cost')?.value);
+  }
+  return num(row.querySelector('.cost')?.value);
+}
+function validate2(){
+  if(overtimeFromInputs()>0&&!id('overtimeReason').value)return toast('Reason Overtime wajib dipilih.'),false;
+  const boxes=$$('.storeCard');
+  if(!boxes.length)return false;
+  for(const b of boxes){
+    if(!b.querySelector('.sid').value||!b.querySelector('.sname').value)return toast('Lengkapi data toko.'),false;
+    const boxQty=b.querySelector('.boxTkbm:not(.hidden) .boxQty');
+    if(boxQty&&!num(boxQty.value))return toast('Total Box wajib diisi dan harus lebih dari 0.'),false;
+    const manual=b.querySelector('.manualTkbm:not(.hidden) .cost'),limit=num(b._store?.tkbmLimit);
+    if(manual&&limit&&num(manual.value)>limit)return toast('Biaya TKBM melebihi limit Rp '+rp(num(manual.value)-limit)+'.'),false;
+    const parking=b.querySelector('[data-cost=parking] .cost'),parkingLimit=num(b._store?.parkingLimit);
+    if(parking&&parkingLimit&&num(parking.value)>parkingLimit)return toast('Biaya Parkir Liar melebihi limit Rp '+rp(num(parking.value)-parkingLimit)+'.'),false;
+    for(const row of b.querySelectorAll('[data-cost]')){
+      const key=row.dataset.cost,amount=costRowAmount(row);
+      if(amount>0&&!b._photos[key]){
+        const msg=key==='tkbm'
+          ?'Biaya TKBM wajib upload/take foto bukti jika nominal lebih dari 0.'
+          :row.querySelector('label').textContent+': foto wajib.';
+        return toast(msg),false;
+      }
+    }
+  }
+  return true;
+}
 function payload(){const mut=id('mutationRows').querySelector('.mutationRowV2');return{header:{date:id('date').value,area:id('area').value,crewId:id('crewId').value,driver:id('driver').value,helper:proper(id('helper').value),plate:plate(id('plate').value),unit:id('unit').value,vendor:id('vendor').value,timeIn:id('timeIn').value,timeOut:id('timeOut').value,reasonOvertime:overtimeFromInputs()>0?id('overtimeReason').value:'',kmStart:num(id('kmStart').value),kmEnd:num(id('kmEnd').value),odometerPhotos:{...state.odo}},stores:$$('.storeCard').map((b,i)=>{const costs={};b.querySelectorAll('[data-cost]').forEach(x=>{const boxMode=x.dataset.cost==='tkbm'&&!x.querySelector('.boxTkbm').classList.contains('hidden');costs[x.dataset.cost]=x.classList.contains('hidden')?0:num(boxMode?x.querySelector('.boxTkbmValue').value:x.querySelector('.cost').value)});const s=b._store||{};return{ritase:i+1,id:b.querySelector('.sid').value,name:b.querySelector('.sname').value,uom:s.uom||'',pricePerBox:num(s.standardPricePerBox),tkbmLimit:num(s.tkbmLimit),parkingLimit:num(s.parkingLimit),totalBox:num(b.querySelector('.boxQty')?.value),costs,photos:{...b._photos}}}),mutation:{enabled:id('mutation').checked,from:mut?.querySelector('.mutFrom')?.value||'',destinations:mut?[...mut.querySelectorAll('.mutTo')].map(y=>y.value):[]}}}
 function dateId(v){const d=new Date(v+'T00:00:00');return new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'-')}
 function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div></div><b>Mutasi</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${p.header.kmStart}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${p.header.kmEnd}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
@@ -49,8 +81,59 @@ async function openSummaryUnlocked(){id('form').classList.add('hidden');id('prog
 function fakePhoto(t){const c=document.createElement('canvas');c.width=700;c.height=400;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,700,400);g.addColorStop(0,'#143e6a');g.addColorStop(1,'#43d4b1');x.fillStyle=g;x.fillRect(0,0,700,400);x.fillStyle='white';x.textAlign='center';x.font='bold 38px Arial';x.fillText('TEST EVIDENCE',350,180);x.font='24px Arial';x.fillText(t,350,230);return c.toDataURL('image/jpeg',.75)}
 function openAdmin(){if(state.admin){state.admin=false;id('adminFill').classList.add('hidden');id('adminLock').textContent='🔒';toast('Mode Admin dikunci kembali.');return}id('adminPin').value='';id('adminError').textContent='';id('adminModal').classList.remove('hidden')}function closeAdmin(){id('adminModal').classList.add('hidden')}function verify(){if(id('adminPin').value!=='9940')return id('adminError').textContent='PIN salah.';state.admin=true;id('adminFill').classList.remove('hidden');id('adminLock').textContent='🔓';closeAdmin()}
 function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}
-id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{const old=$$('.storeCard').at(-1);if(old){old.classList.add('locked');old.querySelectorAll('input,button').forEach(x=>x.disabled=true)}storeCard();syncRitase()};id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{id('mutationRows').classList.toggle('hidden',!id('mutation').checked);mutationMarkup();$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!id('mutation').checked))};
+function applyBootstrapData(rawData,fromCache=false){
+  const keepArea=id('area').value;
+  DATA={
+    areas:Array.isArray(rawData?.areas)?rawData.areas:[],
+    routes:Array.isArray(rawData?.routes)?rawData.routes:[],
+    crews:Array.isArray(rawData?.crews)?rawData.crews:[],
+    stores:Array.isArray(rawData?.stores)?rawData.stores:[],
+    overtimeReasons:Array.isArray(rawData?.overtimeReasons)?rawData.overtimeReasons:[]
+  };
+  id('area').innerHTML='<option value="">Pilih Area</option>'+DATA.areas.map(x=>`<option>${esc(x)}</option>`).join('');
+  if(keepArea&&DATA.areas.some(x=>norm(x)===norm(keepArea))){
+    id('area').value=keepArea;
+    refreshStoreLists();
+  }
+  id('overtimeReason').innerHTML='<option value="">Pilih Reason Overtime</option>'+DATA.overtimeReasons.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  if(!fromCache){
+    try{sessionStorage.setItem(BOOT_CACHE_KEY,JSON.stringify({ts:Date.now(),data:DATA}))}catch(_){}
+  }
+}
+id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
+id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{id('mutationRows').classList.toggle('hidden',!id('mutation').checked);mutationMarkup();$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!id('mutation').checked))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
 id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=renderSummary;id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
-updateDeviceClock();setInterval(updateDeviceClock,1000);(async()=>{try{const boot=await api('bootstrap');const rawData=(boot&&typeof boot==='object'&&boot.data&&typeof boot.data==='object')?boot.data:boot;DATA={areas:Array.isArray(rawData?.areas)?rawData.areas:[],routes:Array.isArray(rawData?.routes)?rawData.routes:[],crews:Array.isArray(rawData?.crews)?rawData.crews:[],stores:Array.isArray(rawData?.stores)?rawData.stores:[],overtimeReasons:Array.isArray(rawData?.overtimeReasons)?rawData.overtimeReasons:[]};id('area').innerHTML='<option value="">Pilih Area</option>'+DATA.areas.map(x=>`<option>${esc(x)}</option>`).join('');id('overtimeReason').innerHTML='<option value="">Pilih Reason Overtime</option>'+DATA.overtimeReasons.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(!id('date').value)id('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});storeCard();show(1);id('boot').classList.add('hidden');id('app').classList.remove('hidden');navigator.serviceWorker?.register('/sw.js').catch(()=>{})}catch(e){id('boot').innerHTML=`<b>Gagal memuat aplikasi</b><small>${esc(e.message)}</small>`}})();
+updateDeviceClock();setInterval(updateDeviceClock,1000);
+(async()=>{
+  if(!id('date').value)id('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+  let cached=null;
+  try{
+    const rawCache=JSON.parse(sessionStorage.getItem(BOOT_CACHE_KEY)||'null');
+    if(rawCache&&rawCache.data&&(Date.now()-(rawCache.ts||0))<15*60*1000)cached=rawCache.data;
+  }catch(_){}
+  if(cached){
+    applyBootstrapData(cached,true);
+    if(!$$('.storeCard').length)storeCard();
+    show(1);
+    id('boot').classList.add('hidden');
+    id('app').classList.remove('hidden');
+  }
+  try{
+    const boot=await api('bootstrap');
+    const rawData=(boot&&typeof boot==='object'&&boot.data&&typeof boot.data==='object')?boot.data:boot;
+    applyBootstrapData(rawData,false);
+    if(!$$('.storeCard').length)storeCard();
+    show(1);
+    id('boot').classList.add('hidden');
+    id('app').classList.remove('hidden');
+    navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+  }catch(e){
+    if(!cached){
+      id('boot').innerHTML=`<b>Gagal memuat aplikasi</b><small>${esc(e.message)}</small>`;
+    }else{
+      toast('Sinkronisasi data awal gagal: '+e.message);
+    }
+  }
+})();

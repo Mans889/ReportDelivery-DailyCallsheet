@@ -1,15 +1,19 @@
 import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[]},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={};const state={odo:{},admin:false};
+let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={};
+const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
-const BOOT_CACHE_KEY='callsheet_boot_cache_v1';
+const BOOT_CACHE_KEY='callsheet_boot_cache_v2';
+const MASTER_SYNC_MS=25000;
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const proper=v=>String(v||'').toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).trim();
-const plate=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const num=v=>Number(String(v||'').replace(/\D/g,''))||0;const rp=v=>new Intl.NumberFormat('id-ID').format(num(v));
+const plate=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const num=v=>Number(String(v||'').replace(/\D/g,''))||0;
+const rp=v=>new Intl.NumberFormat('id-ID').format(num(v));
 const norm=v=>String(v||'').toUpperCase().replace(/\([^)]*\)/g,'').replace(/\bBARU\b|\bSUNTER\b|\bDRAMAGA\b|\bCIKUPA\b/g,'').replace(/\s+/g,' ').trim();
 function toast(m){const t=id('toast');t.textContent=m;t.style.display='block';clearTimeout(t._);t._=setTimeout(()=>t.style.display='none',3900)}
 function updateDeviceClock(){const el=id('stepBadge');if(el)el.textContent=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date()).replace(/\./g,':')}
-function show(n){step=n;$$('.screen').forEach(x=>x.classList.toggle('active',+x.dataset.step===n));id('progress').style.width=`${n*33.33}%`;id('back').style.visibility=n===1?'hidden':'visible';id('next').style.display=n===3?'none':'block';if(n===3)summary();scrollTo({top:0,behavior:'smooth'})}
+function show(n){step=n;$$('.screen').forEach(x=>x.classList.toggle('active',+x.dataset.step===n));id('progress').style.width=`${n*33.33}%`;id('back').style.visibility=n===1?'hidden':'visible';id('next').style.display=n===3?'none':'block';if(n===2)syncMasterRealtime(true);if(n===3)summary();scrollTo({top:0,behavior:'smooth'})}
 function jobValues(){return $$('.jobInput').map(x=>'JO-'+x.value.replace(/\D/g,''))}
 function addJob(value=''){const n=$$('.jobRow').length+1,d=document.createElement('div');d.className='jobRow';d.innerHTML=`<span class="ritLabel">Rit ${n}</span><div class="joPrefix"><b>JO-</b><input class="jobInput" inputmode="numeric" value="${esc(value)}"></div><button type="button" class="jobPlus" title="Tambah Job Order">＋</button>${n>1?'<button type="button" class="removeBtn">×</button>':'<span></span>'}`;id('jobOrders').append(d);d.querySelector('.jobInput').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');syncRitase()};d.querySelector('.jobPlus').onclick=()=>addJob();d.querySelector('.removeBtn')?.addEventListener('click',()=>{d.remove();renumberJobs();syncRitase()});syncRitase()}
 function renumberJobs(){$$('.jobRow').forEach((x,i)=>x.querySelector('.ritLabel').textContent='Rit '+(i+1))}
@@ -46,8 +50,15 @@ function mutationMarkup(){
 function addMutationDestination(row,routes){const d=document.createElement('div');d.className='destinationLine';d.innerHTML=`<select class="mutTo">${routes}</select><button type="button" class="removeBtn">×</button>`;row.querySelector('.destinationsV2').append(d);d.querySelector('button').onclick=()=>d.remove()}
 function syncRitaseLabelsOnly(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
 function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
-function areaCrews(){return (DATA.crews||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}function areaStores(){return (DATA.stores||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}
-function refreshArea(){const c=areaCrews();id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');['crewId','driver','plate','unit','vendor','timeIn'].forEach(x=>id(x).value='');refreshStoreLists()}
+function areaCrews(){return (DATA.crews||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}
+function areaStores(){return (DATA.stores||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}
+function refreshArea(){
+  const c=areaCrews();
+  id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');
+  id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');
+  ['crewId','driver','plate','unit','vendor','timeIn'].forEach(x=>id(x).value='');
+  refreshStoreLists();
+}
 function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id(k==='crewId'?'crewId':'driver').value.toLowerCase());if(!c)return;id('crewId').value=c.crewId;id('driver').value=c.driver;id('plate').value=c.plate;id('unit').value=c.unit;id('vendor').value=c.vendor;autoTime(c)}
 function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=String(c.schedule?.[i]??'').trim(),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
 function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1600/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.8))};r.readAsDataURL(file)})}
@@ -63,7 +74,35 @@ function applyStorePricing(b,s){
   parkingText.textContent=parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';parkingText.classList.remove('limitExceeded');
   parkingInput.oninput=e=>{e.target.value=rp(e.target.value);const excess=num(e.target.value)-parkingLimit;if(parkingLimit&&excess>0){parkingText.textContent='Melebihi limit Rp '+rp(excess)+' (Limit Parkir Liar Rp '+rp(parkingLimit)+')';parkingText.classList.add('limitExceeded')}else{parkingText.textContent=parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';parkingText.classList.remove('limitExceeded')}};
 }
-function refreshStoreLists(){$$('.storeCard').forEach(b=>{const s=areaStores();b.querySelector('datalist[id^=sid]').innerHTML=s.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');b.querySelector('datalist[id^=sn]').innerHTML=s.map(x=>`<option value="${esc(x.name)}">${esc(x.id)}</option>`).join('')})}
+function refreshStoreLists(){
+  const stores=areaStores();
+  const optsId=stores.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  const optsName=stores.map(x=>`<option value="${esc(x.name)}">${esc(x.id)}</option>`).join('');
+  $$('.storeCard').forEach(b=>{
+    const dlId=b.querySelector('datalist[id^=sid]');
+    const dlName=b.querySelector('datalist[id^=sn]');
+    if(dlId)dlId.innerHTML=optsId;
+    if(dlName)dlName.innerHTML=optsName;
+    const sidVal=String(b.querySelector('.sid')?.value||'').trim().toLowerCase();
+    const snameVal=String(b.querySelector('.sname')?.value||'').trim().toLowerCase();
+    const matched=stores.find(x=>(sidVal&&String(x.id).toLowerCase()===sidVal)||(snameVal&&String(x.name).toLowerCase()===snameVal));
+    if(matched){
+      b._store=matched;
+      const limitText=b.querySelector('[data-cost=tkbm] .tkbmLimitText');
+      const parkingText=b.querySelector('[data-cost=parking] .parkingLimitText');
+      const limit=num(matched.tkbmLimit);
+      const parkingLimit=num(matched.parkingLimit);
+      if(limitText&&!b.querySelector('[data-cost=tkbm] .tkbmLimitText').classList.contains('limitExceeded')){
+        limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';
+      }
+      if(parkingText&&!parkingText.classList.contains('limitExceeded')){
+        parkingText.textContent=parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';
+      }
+    }else if(b._store&&(sidVal||snameVal)){
+      b._store=null;
+    }
+  });
+}
 function validate1(){if(id('mutation').checked){const row=id('mutationRows').querySelector('.mutationRowV2');if(!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;}if(!id('date').value||!id('area').value||!id('crewId').value||!id('driver').value||!id('timeIn').value||!id('timeOut').value)return toast('Lengkapi semua field wajib.'),false;const a=num(id('kmStart').value),b=num(id('kmEnd').value);if(!a||!b||b<=a)return toast('KM Akhir wajib lebih besar dari KM Awal.'),false;if(!state.odo.start||!state.odo.end)return toast('Foto Odometer KM Awal dan KM Akhir wajib.'),false;return true}
 function overtimeFromInputs(){const a=String(id('timeIn').value||'').match(/(\d{1,2})[:.](\d{2})/),b=String(id('timeOut').value||'').match(/(\d{1,2})[:.](\d{2})/);if(!a||!b)return 0;let x=Number(a[1])*60+Number(a[2]),y=Number(b[1])*60+Number(b[2]);if(y<x)y+=1440;return Math.max(0,Math.ceil(((y-x)/60)-9.5))}
 let reasonFetchAt=0,reasonFetchPromise=null;function paintReasons(list){const sel=id('overtimeReason'),keep=sel.value,clean=[...new Set((list||[]).map(x=>String(x||'').trim()).filter(Boolean))];sel.innerHTML='<option value="">Pilih Reason Overtime</option>'+clean.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(clean.includes(keep))sel.value=keep;DATA.overtimeReasons=clean}async function refreshOvertimeReasons(force=false){const now=Date.now();if(!force&&now-reasonFetchAt<900)return;if(reasonFetchPromise)return reasonFetchPromise;reasonFetchAt=now;reasonFetchPromise=api('overtimeReasons').then(x=>{paintReasons(Array.isArray(x)?x:(x?.data||[]))}).catch(()=>{}).finally(()=>reasonFetchPromise=null);return reasonFetchPromise}function updateOvertimeReason(){const ot=overtimeFromInputs(),wrap=id('overtimeReasonWrap'),wasHidden=wrap.classList.contains('hidden');wrap.classList.toggle('hidden',ot<=0);if(ot<=0){id('overtimeReason').value='';return}if(wasHidden)refreshOvertimeReasons(true)}
@@ -328,37 +367,112 @@ function renderSummary(){
 function fakePhoto(t){const c=document.createElement('canvas');c.width=700;c.height=400;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,700,400);g.addColorStop(0,'#143e6a');g.addColorStop(1,'#43d4b1');x.fillStyle=g;x.fillRect(0,0,700,400);x.fillStyle='white';x.textAlign='center';x.font='bold 38px Arial';x.fillText('TEST EVIDENCE',350,180);x.font='24px Arial';x.fillText(t,350,230);return c.toDataURL('image/jpeg',.75)}
 function openAdmin(){if(state.admin){state.admin=false;id('adminFill').classList.add('hidden');id('adminLock').textContent='🔒';toast('Mode Admin dikunci kembali.');return}id('adminPin').value='';id('adminError').textContent='';id('adminModal').classList.remove('hidden')}function closeAdmin(){id('adminModal').classList.add('hidden')}function verify(){if(id('adminPin').value!=='9940')return id('adminError').textContent='PIN salah.';state.admin=true;id('adminFill').classList.remove('hidden');id('adminLock').textContent='🔓';closeAdmin()}
 function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}
+function computeMasterSignature(d){
+  return JSON.stringify({
+    areas:d.areas||[],
+    routes:d.routes||[],
+    crews:d.crews||[],
+    stores:d.stores||[],
+    overtimeReasons:d.overtimeReasons||[]
+  });
+}
 function applyBootstrapData(rawData,fromCache=false){
+  const prevSig=computeMasterSignature(DATA);
   const keepArea=id('area').value;
-  DATA={
+  const keepCrewId=id('crewId').value;
+  const keepDriver=id('driver').value;
+  const keepPlate=id('plate').value;
+  const keepUnit=id('unit').value;
+  const keepVendor=id('vendor').value;
+  const keepTimeIn=id('timeIn').value;
+  const keepMutFrom=id('mutationRows')?.querySelector('.mutFrom')?.value||'';
+  const keepMutTos=[...(id('mutationRows')?.querySelectorAll('.mutTo')||[])].map(x=>x.value);
+  const keepMutToll=id('mutationRows')?.querySelector('.mutToll')?.value||'0';
+
+  const nextData={
     areas:Array.isArray(rawData?.areas)?rawData.areas:[],
     routes:Array.isArray(rawData?.routes)?rawData.routes:[],
     crews:Array.isArray(rawData?.crews)?rawData.crews:[],
     stores:Array.isArray(rawData?.stores)?rawData.stores:[],
-    overtimeReasons:Array.isArray(rawData?.overtimeReasons)?rawData.overtimeReasons:[]
+    overtimeReasons:Array.isArray(rawData?.overtimeReasons)?rawData.overtimeReasons:[],
+    masterVersion:String(rawData?.masterVersion||'')
   };
+  const nextSig=computeMasterSignature(nextData);
+  const changed=prevSig!==nextSig;
+  DATA=nextData;
+
   id('area').innerHTML='<option value="">Pilih Area</option>'+DATA.areas.map(x=>`<option>${esc(x)}</option>`).join('');
   if(keepArea&&DATA.areas.some(x=>norm(x)===norm(keepArea))){
     id('area').value=keepArea;
+    const c=areaCrews();
+    id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');
+    id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');
+    if(keepCrewId)id('crewId').value=keepCrewId;
+    if(keepDriver)id('driver').value=keepDriver;
+    if(keepPlate)id('plate').value=keepPlate;
+    if(keepUnit)id('unit').value=keepUnit;
+    if(keepVendor)id('vendor').value=keepVendor;
+    if(keepTimeIn)id('timeIn').value=keepTimeIn;
     refreshStoreLists();
   }
+
+  if(id('mutation').checked){
+    const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
+    const mutRow=id('mutationRows').querySelector('.mutationRowV2');
+    if(mutRow){
+      mutRow.querySelector('.mutFrom').innerHTML=routes;
+      if(keepMutFrom)mutRow.querySelector('.mutFrom').value=keepMutFrom;
+      mutRow.querySelectorAll('.mutTo').forEach((sel,idx)=>{
+        sel.innerHTML=routes;
+        if(keepMutTos[idx])sel.value=keepMutTos[idx];
+      });
+      if(mutRow.querySelector('.mutToll')&&keepMutToll)mutRow.querySelector('.mutToll').value=keepMutToll;
+    }
+  }
+
   id('overtimeReason').innerHTML='<option value="">Pilih Reason Overtime</option>'+DATA.overtimeReasons.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
   if(!fromCache){
     try{sessionStorage.setItem(BOOT_CACHE_KEY,JSON.stringify({ts:Date.now(),data:DATA}))}catch(_){}
+    if(changed&&!state.syncingMaster&&id('app')&&!id('app').classList.contains('hidden')){
+      toast('Data master toko / sheet diperbarui.');
+    }
   }
+}
+async function syncMasterRealtime(silent=true){
+  if(state.syncingMaster)return;
+  state.syncingMaster=true;
+  try{
+    const boot=await api('bootstrap');
+    const rawData=(boot&&typeof boot==='object'&&boot.data&&typeof boot.data==='object')?boot.data:boot;
+    applyBootstrapData(rawData,false);
+  }catch(e){
+    if(!silent)toast('Gagal sinkronisasi data master: '+e.message);
+  }finally{
+    state.syncingMaster=false;
+  }
+}
+function startRealtimeMasterSync(){
+  if(state.syncTimer)clearInterval(state.syncTimer);
+  state.syncTimer=setInterval(()=>{
+    if(document.visibilityState==='visible')syncMasterRealtime(true);
+  },MASTER_SYNC_MS);
+  window.addEventListener('focus',()=>syncMasterRealtime(true));
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')syncMasterRealtime(true);
+  });
 }
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
 id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
 id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
-updateDeviceClock();setInterval(updateDeviceClock,1000);
+updateDeviceClock();setInterval(updateDeviceClock,1000);startRealtimeMasterSync();
 (async()=>{
   if(!id('date').value)id('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
   let cached=null;
   try{
     const rawCache=JSON.parse(sessionStorage.getItem(BOOT_CACHE_KEY)||'null');
-    if(rawCache&&rawCache.data&&(Date.now()-(rawCache.ts||0))<15*60*1000)cached=rawCache.data;
+    if(rawCache&&rawCache.data&&(Date.now()-(rawCache.ts||0))<60*1000)cached=rawCache.data;
   }catch(_){}
   if(cached){
     applyBootstrapData(cached,true);

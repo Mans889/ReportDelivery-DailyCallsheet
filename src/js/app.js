@@ -458,7 +458,7 @@ function payload(){
   };
 }
 function dateId(v){const d=new Date(v+'T00:00:00');return new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'-')}
-function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div><div class="costChips"><span class="costChip">Toll Mutasi Rp ${rp(p.mutation.toll)}</span></div></div><b>Rp ${rp(p.mutation.toll)}</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${p.header.kmStart}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${p.header.kmEnd}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
+function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div><div class="costChips"><span class="costChip">Toll Mutasi Rp ${rp(p.mutation.toll)}</span></div></div><b>Rp ${rp(p.mutation.toll)}</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${esc(p.header.kmStart)}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${esc(p.header.kmEnd)}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
 function downloadUrl(u){const m=String(u).match(/[-\w]{25,}/);return m?`https://drive.google.com/uc?export=download&id=${m[0]}`:u}
 async function poll(job){for(let i=0;i<48;i++){await new Promise(r=>setTimeout(r,5000));const x=await api('status',{jobId:job});if(x.status==='DONE'){id('pdfStatus').innerHTML=`<a class="pdfBtn downloadBtn pdfReadyBtn" href="${esc(downloadUrl(x.pdfUrl))}">⬇ Download PDF</a>`;return}if(String(x.status).startsWith('ERROR')){id('pdfStatus').textContent='PDF gagal diproses. Silakan coba lagi.';return}}id('pdfStatus').textContent='PDF masih diproses. Silakan refresh beberapa saat lagi.'}
 function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==='[object Date]'&&!isNaN(v)){return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0')}const s=String(v).trim();let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=s.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -631,8 +631,18 @@ function renderSummary(){
         stores=new Set(rows.filter(x=>x.store).map(x=>x.area+'|'+x.store)),
         muts=new Set(rows.filter(x=>x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim())).map(x=>x.trip||x.area+'|'+x.mutation));
 
+  const kpiTrips=new Set();
+  let totalKpiOt=0;
+  rows.forEach(x=>{
+    const tk=String(x.trip||[x.week,x.date,x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();
+    if(!kpiTrips.has(tk)){
+      kpiTrips.add(tk);
+      totalKpiOt+=Number(x.overtime||0);
+    }
+  });
+
   id('kpiUnit').textContent=trips.size;
-  id('kpiOt').textContent=rows.reduce((a,x)=>a+Number(x.overtime||0),0);
+  id('kpiOt').textContent=totalKpiOt;
   id('kpiStore').textContent=stores.size;
   id('kpiMutation').textContent=muts.size;
   id('kpiRp').textContent='Rp '+rp(rows.reduce((a,x)=>a+Number(x.reimbursement||0),0));
@@ -641,10 +651,14 @@ function renderSummary(){
   areaBaseRows.forEach(x=>{
     const areaKey=String(x.area||'').trim();
     if(!areaKey)return;
-    if(!area[areaKey])area[areaKey]={area:areaKey,tr:new Set,ot:0,st:new Set,mu:new Set,rp:0};
+    if(!area[areaKey])area[areaKey]={area:areaKey,tr:new Set,otTrips:new Set,ot:0,st:new Set,mu:new Set,rp:0};
     const a=area[areaKey];
+    const tk=String(x.trip||[x.week,x.date,x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();
     a.tr.add(x.trip);
-    a.ot+=Number(x.overtime||0);
+    if(!a.otTrips.has(tk)){
+      a.otTrips.add(tk);
+      a.ot+=Number(x.overtime||0);
+    }
     if(x.store)a.st.add(x.store);
     if(x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim()))a.mu.add(x.trip||x.mutation);
     a.rp+=Number(x.reimbursement||0);

@@ -29,3 +29,13 @@
 .mutTollWrap .money{height:38px}
 .compactTop{grid-template-columns:minmax(180px,260px)!important}
 @media(max-width:650px){.mutationNoJo{grid-template-columns:1fr!important}}
+
+/* Custom Realtime Search Dropdown (Crew, Driver & Store - Android Friendly) */
+.storeLookupField,.crewLookupField{position:relative}
+.storeSuggestList,.crewSuggestList{position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#ffffff;border:1.5px solid #7ea5bf;border-radius:13px;box-shadow:0 12px 26px rgba(9,35,59,.24);z-index:55;padding:4px}
+.storeSuggestItem{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border:0;border-bottom:1px solid #e6eff6;border-radius:9px;background:#fff;color:#102f4c;cursor:pointer}
+.storeSuggestItem:last-child{border-bottom:0}
+.storeSuggestItem:hover,.storeSuggestItem:active{background:#e3f3ff;transform:none!important;box-shadow:none!important;color:#09447a!important}
+.storeSuggestItem .ssId{flex:0 0 auto;font-size:11px;font-weight:950;color:#0b659f;background:#dceeff;padding:3px 7px;border-radius:7px}
+.storeSuggestItem .ssName{flex:1 1 auto;min-width:0;font-size:12px;font-weight:800;color:#112b45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.storeSuggestEmpty{padding:10px 12px;font-size:11px;color:#63788c;text-align:center}

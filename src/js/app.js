@@ -13,7 +13,36 @@ function show(n){step=n;$$('.screen').forEach(x=>x.classList.toggle('active',+x.
 function jobValues(){return $$('.jobInput').map(x=>'JO-'+x.value.replace(/\D/g,''))}
 function addJob(value=''){const n=$$('.jobRow').length+1,d=document.createElement('div');d.className='jobRow';d.innerHTML=`<span class="ritLabel">Rit ${n}</span><div class="joPrefix"><b>JO-</b><input class="jobInput" inputmode="numeric" value="${esc(value)}"></div><button type="button" class="jobPlus" title="Tambah Job Order">＋</button>${n>1?'<button type="button" class="removeBtn">×</button>':'<span></span>'}`;id('jobOrders').append(d);d.querySelector('.jobInput').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');syncRitase()};d.querySelector('.jobPlus').onclick=()=>addJob();d.querySelector('.removeBtn')?.addEventListener('click',()=>{d.remove();renumberJobs();syncRitase()});syncRitase()}
 function renumberJobs(){$$('.jobRow').forEach((x,i)=>x.querySelector('.ritLabel').textContent='Rit '+(i+1))}
-function mutationMarkup(){const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');id('mutationRows').innerHTML=`<div class="mutationRowV2 mutationNoJo"><div class="mutRoute"><label class="req">Dari</label><select class="mutFrom">${routes}</select></div><div class="mutRoute"><label class="req">Tujuan</label><div class="destinationsV2"><div class="destinationLine"><select class="mutTo">${routes}</select><button type="button" class="addDestMini">＋</button></div></div></div></div>`;const row=id('mutationRows').querySelector('.mutationRowV2');row.querySelector('.addDestMini').onclick=()=>addMutationDestination(row,routes)}
+function mutationMarkup(){
+  const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
+  id('mutationRows').innerHTML=`
+    <div class="mutationRowV2 mutationNoJo">
+      <div class="mutRoute">
+        <label class="req">Dari</label>
+        <select class="mutFrom">${routes}</select>
+      </div>
+      <div class="mutRoute">
+        <label class="req">Tujuan</label>
+        <div class="destinationsV2">
+          <div class="destinationLine">
+            <select class="mutTo">${routes}</select>
+            <button type="button" class="addDestMini">＋</button>
+          </div>
+        </div>
+      </div>
+      <div class="mutTollWrap">
+        <label for="mutToll">Nominal Toll</label>
+        <div class="money">
+          <b>Rp</b>
+          <input id="mutToll" class="mutToll" inputmode="numeric" value="0" placeholder="0">
+        </div>
+      </div>
+    </div>`;
+  const row=id('mutationRows').querySelector('.mutationRowV2');
+  row.querySelector('.addDestMini').onclick=()=>addMutationDestination(row,routes);
+  const tollInput=row.querySelector('.mutToll');
+  tollInput.oninput=e=>{e.target.value=rp(e.target.value)};
+}
 function addMutationDestination(row,routes){const d=document.createElement('div');d.className='destinationLine';d.innerHTML=`<select class="mutTo">${routes}</select><button type="button" class="removeBtn">×</button>`;row.querySelector('.destinationsV2').append(d);d.querySelector('button').onclick=()=>d.remove()}
 function syncRitaseLabelsOnly(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
 function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
@@ -70,9 +99,56 @@ function validate2(){
   }
   return true;
 }
-function payload(){const mut=id('mutationRows').querySelector('.mutationRowV2');return{header:{date:id('date').value,area:id('area').value,crewId:id('crewId').value,driver:id('driver').value,helper:proper(id('helper').value),plate:plate(id('plate').value),unit:id('unit').value,vendor:id('vendor').value,timeIn:id('timeIn').value,timeOut:id('timeOut').value,reasonOvertime:overtimeFromInputs()>0?id('overtimeReason').value:'',kmStart:num(id('kmStart').value),kmEnd:num(id('kmEnd').value),odometerPhotos:{...state.odo}},stores:$$('.storeCard').map((b,i)=>{const costs={};b.querySelectorAll('[data-cost]').forEach(x=>{const boxMode=x.dataset.cost==='tkbm'&&!x.querySelector('.boxTkbm').classList.contains('hidden');costs[x.dataset.cost]=x.classList.contains('hidden')?0:num(boxMode?x.querySelector('.boxTkbmValue').value:x.querySelector('.cost').value)});const s=b._store||{};return{ritase:i+1,id:b.querySelector('.sid').value,name:b.querySelector('.sname').value,uom:s.uom||'',pricePerBox:num(s.standardPricePerBox),tkbmLimit:num(s.tkbmLimit),parkingLimit:num(s.parkingLimit),totalBox:num(b.querySelector('.boxQty')?.value),costs,photos:{...b._photos}}}),mutation:{enabled:id('mutation').checked,from:mut?.querySelector('.mutFrom')?.value||'',destinations:mut?[...mut.querySelectorAll('.mutTo')].map(y=>y.value):[]}}}
+function payload(){
+  const mutEnabled=id('mutation').checked;
+  const mut=mutEnabled?id('mutationRows').querySelector('.mutationRowV2'):null;
+  return{
+    header:{
+      date:id('date').value,
+      area:id('area').value,
+      crewId:id('crewId').value,
+      driver:id('driver').value,
+      helper:proper(id('helper').value),
+      plate:plate(id('plate').value),
+      unit:id('unit').value,
+      vendor:id('vendor').value,
+      timeIn:id('timeIn').value,
+      timeOut:id('timeOut').value,
+      reasonOvertime:overtimeFromInputs()>0?id('overtimeReason').value:'',
+      kmStart:num(id('kmStart').value),
+      kmEnd:num(id('kmEnd').value),
+      odometerPhotos:{...state.odo}
+    },
+    stores:$$('.storeCard').map((b,i)=>{
+      const costs={};
+      b.querySelectorAll('[data-cost]').forEach(x=>{
+        const boxMode=x.dataset.cost==='tkbm'&&!x.querySelector('.boxTkbm').classList.contains('hidden');
+        costs[x.dataset.cost]=x.classList.contains('hidden')?0:num(boxMode?x.querySelector('.boxTkbmValue').value:x.querySelector('.cost').value);
+      });
+      const s=b._store||{};
+      return{
+        ritase:i+1,
+        id:b.querySelector('.sid').value,
+        name:b.querySelector('.sname').value,
+        uom:s.uom||'',
+        pricePerBox:num(s.standardPricePerBox),
+        tkbmLimit:num(s.tkbmLimit),
+        parkingLimit:num(s.parkingLimit),
+        totalBox:num(b.querySelector('.boxQty')?.value),
+        costs,
+        photos:{...b._photos}
+      };
+    }),
+    mutation:{
+      enabled:mutEnabled,
+      from:mut?.querySelector('.mutFrom')?.value||'',
+      destinations:mut?[...mut.querySelectorAll('.mutTo')].map(y=>y.value):[],
+      toll:mutEnabled?num(mut?.querySelector('.mutToll')?.value):0
+    }
+  };
+}
 function dateId(v){const d=new Date(v+'T00:00:00');return new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'-')}
-function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div></div><b>Mutasi</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${p.header.kmStart}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${p.header.kmEnd}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
+function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div><div class="costChips"><span class="costChip">Toll Mutasi Rp ${rp(p.mutation.toll)}</span></div></div><b>Rp ${rp(p.mutation.toll)}</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${p.header.kmStart}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${p.header.kmEnd}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
 function downloadUrl(u){const m=String(u).match(/[-\w]{25,}/);return m?`https://drive.google.com/uc?export=download&id=${m[0]}`:u}
 async function poll(job){for(let i=0;i<48;i++){await new Promise(r=>setTimeout(r,5000));const x=await api('status',{jobId:job});if(x.status==='DONE'){id('pdfStatus').innerHTML=`<a class="pdfBtn downloadBtn pdfReadyBtn" href="${esc(downloadUrl(x.pdfUrl))}">⬇ Download PDF</a>`;return}if(String(x.status).startsWith('ERROR')){id('pdfStatus').textContent='PDF gagal diproses. Silakan coba lagi.';return}}id('pdfStatus').textContent='PDF masih diproses. Silakan refresh beberapa saat lagi.'}
 function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==='[object Date]'&&!isNaN(v)){return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0')}const s=String(v).trim();let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=s.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -272,7 +348,7 @@ function applyBootstrapData(rawData,fromCache=false){
   }
 }
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
-id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{id('mutationRows').classList.toggle('hidden',!id('mutation').checked);mutationMarkup();$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!id('mutation').checked))};
+id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
 id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;

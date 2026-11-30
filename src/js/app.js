@@ -375,7 +375,7 @@ function refreshStoreLists(){
   });
 }
 function parseClockMinutes_(value,allow24=false){
-  const m=String(value||'').trim().match(/^(\\d{2}):(\\d{2})$/);
+  const m=String(value||'').trim().match(/^(\d{2}):(\d{2})$/);
   if(!m)return null;
   const h=Number(m[1]),min=Number(m[2]);
   if(min<0||min>59)return null;

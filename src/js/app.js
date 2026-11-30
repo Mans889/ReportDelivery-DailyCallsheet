@@ -507,7 +507,6 @@ function extractAreaTotals(raw,masterCrews){
   const mapOut={};
   const masterMap=(masterCrews||[]).reduce((acc,c)=>{
     const a=String(c.area||'').trim();
-    // Hitung unik per unit/nopol agar DC Cikarang = 20 sesuai unit fisik di MASTER-DATA
     const u=plate(c.plate)||String(c.crewId||'').trim().toUpperCase()||String(c.driver||'').trim().toUpperCase();
     if(a&&u){
       if(!acc[a])acc[a]=new Set();
@@ -619,8 +618,14 @@ function renderSummary(){
         selArea=id('summaryArea').value,
         selDriver=id('summaryDriverFilter')?.value||'';
 
-  const areaBaseRows=SUMMARY.filter(x=>(!selDate||summaryDateKey(x.date)===selDate)&&(!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))&&(!selArea||String(x.area||'').trim()===selArea));
-  const rows=areaBaseRows.filter(x=>!selDriver||String(x.driver||'').trim()===selDriver);
+  const normKey=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+
+  const areaBaseRows=SUMMARY.filter(x=>
+    (!selDate||summaryDateKey(x.date)===selDate)
+    &&(!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))
+    &&(!selArea||norm(x.area)===norm(selArea))
+  );
+  const rows=areaBaseRows.filter(x=>!selDriver||normKey(x.driver)===normKey(selDriver));
 
   const trips=new Set(rows.map(x=>x.trip)),
         stores=new Set(rows.filter(x=>x.store).map(x=>x.area+'|'+x.store)),
@@ -666,22 +671,34 @@ function renderSummary(){
   // Tabel Un-Report Driver! berdasarkan MASTER-DATA
   const unreportTable=ensureUnreportPanel();
   if(unreportTable){
+    const reportScopeRows=SUMMARY.filter(x=>
+      (!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))
+      &&(!selArea||norm(x.area)===norm(selArea))
+      &&(!selDate||!summaryDateKey(x.date)||summaryDateKey(x.date)===selDate)
+    );
+
     const todayIso=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
     const activeDates=selDate
       ?[selDate]
-      :([...new Set(areaBaseRows.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse().slice(0,1));
+      :([...new Set(reportScopeRows.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse().slice(0,1));
     const targetDateIso=activeDates[0]||todayIso;
-    const matchedWeekRow=areaBaseRows.find(x=>summaryDateKey(x.date)===targetDateIso&&x.week);
+    const matchedWeekRow=reportScopeRows.find(x=>summaryDateKey(x.date)===targetDateIso&&x.week)||reportScopeRows.find(x=>x.week);
     const targetWeek=selWeek||(matchedWeekRow?String(matchedWeekRow.week).trim():weekFromIsoDate(targetDateIso));
     const targetDateLabel=formatSummaryDateLabel(targetDateIso);
 
     const reportedSet=new Set();
-    areaBaseRows.forEach(x=>{
+    reportScopeRows.forEach(x=>{
       const ar=norm(x.area);
-      const drv=String(x.driver||'').trim().toLowerCase();
-      const cid=String(x.crewId||'').trim().toLowerCase();
-      if(drv&&drv!=='-')reportedSet.add(ar+'|drv|'+drv);
-      if(cid)reportedSet.add(ar+'|cid|'+cid);
+      const drv=normKey(x.driver);
+      const cid=normKey(x.crewId);
+      if(drv&&drv!=='-'){
+        reportedSet.add(ar+'|drv|'+drv);
+        reportedSet.add('all|drv|'+drv);
+      }
+      if(cid){
+        reportedSet.add(ar+'|cid|'+cid);
+        reportedSet.add('all|cid|'+cid);
+      }
     });
 
     const masterList=SUMMARY_MASTER_CREWS.length?SUMMARY_MASTER_CREWS:(DATA.crews||[]).map(c=>({
@@ -698,13 +715,17 @@ function renderSummary(){
       const crewCode=String(m.crewId||'').trim();
       if(!areaName||!driverName)return;
       if(selArea&&norm(areaName)!==norm(selArea))return;
-      if(selDriver&&driverName!==selDriver)return;
-      const dedupKey=norm(areaName)+'|'+driverName.toLowerCase();
+      if(selDriver&&normKey(driverName)!==normKey(selDriver))return;
+
+      const dedupKey=norm(areaName)+'|'+normKey(driverName);
       if(seenMasterDriver.has(dedupKey))return;
       seenMasterDriver.add(dedupKey);
 
-      const isReported=reportedSet.has(norm(areaName)+'|drv|'+driverName.toLowerCase())
-        ||(crewCode&&reportedSet.has(norm(areaName)+'|cid|'+crewCode.toLowerCase()));
+      const isReported=
+        reportedSet.has(norm(areaName)+'|drv|'+normKey(driverName))
+        ||reportedSet.has('all|drv|'+normKey(driverName))
+        ||(crewCode&&(reportedSet.has(norm(areaName)+'|cid|'+normKey(crewCode))||reportedSet.has('all|cid|'+normKey(crewCode))));
+
       if(!isReported){
         unreportRows.push({
           week:targetWeek||'-',

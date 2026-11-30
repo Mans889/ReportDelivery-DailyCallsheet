@@ -222,7 +222,7 @@ function updateKmWarning(){
     warn.classList.add('hidden');
   }
 }
-function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1600/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.8))};r.readAsDataURL(file)})}
+function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1280/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.72))};r.readAsDataURL(file)})}
 async function setPhoto(file,target,store,key){if(!file)return;const data=await compress(file);if(store)store._photos[key]=data;else state.odo[key]=data;target.src=data;target.classList.remove('hidden')}
 function storeCard(){
   const i=$$('.storeCard').length,ritIndex=i,box=document.createElement('div');
@@ -748,11 +748,16 @@ function renderSummary(){
       +'</tbody>';
   }
 
+  // Overtime diambil 1x per pengiriman/trip yang sama; Reimbursement dijumlahkan dari seluruh ritase
   const drv={};
   rows.forEach(x=>{
     const k=[x.week,x.date,x.area,x.unit,x.driver].join('|');
-    if(!drv[k])drv[k]={...x,ot:0,rp:0};
-    drv[k].ot+=Number(x.overtime||0);
+    const tripKey=String(x.trip||[x.week,x.date,x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();
+    if(!drv[k])drv[k]={...x,ot:0,rp:0,_seenOtTrips:new Set()};
+    if(!drv[k]._seenOtTrips.has(tripKey)){
+      drv[k]._seenOtTrips.add(tripKey);
+      drv[k].ot+=Number(x.overtime||0);
+    }
     drv[k].rp+=Number(x.reimbursement||0);
   });
 

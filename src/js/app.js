@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=
 let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={};
 const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
-const BOOT_CACHE_KEY='callsheet_boot_cache_v2';
-const MASTER_SYNC_MS=25000;
+const BOOT_CACHE_KEY='callsheet_boot_cache_v4';
+const MASTER_SYNC_MS=10000;
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const proper=v=>String(v||'').toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).trim();
 const plate=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -48,22 +48,171 @@ function mutationMarkup(){
   tollInput.oninput=e=>{e.target.value=rp(e.target.value)};
 }
 function addMutationDestination(row,routes){const d=document.createElement('div');d.className='destinationLine';d.innerHTML=`<select class="mutTo">${routes}</select><button type="button" class="removeBtn">×</button>`;row.querySelector('.destinationsV2').append(d);d.querySelector('button').onclick=()=>d.remove()}
-function syncRitaseLabelsOnly(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
-function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);b.querySelector('.joChip').textContent=j})}
-function areaCrews(){return (DATA.crews||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}
-function areaStores(){return (DATA.stores||[]).filter(x=>norm(x.appArea||x.area)===norm(id('area').value))}
-function refreshArea(){
+function syncRitaseLabelsOnly(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);const jc=b.querySelector('.joChip');if(jc)jc.textContent=j})}
+function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);const jc=b.querySelector('.joChip');if(jc)jc.textContent=j})}
+function areaCrews(){
+  const all=DATA.crews||[];
+  const selectedArea=String(id('area')?.value||'').trim();
+  if(!selectedArea)return all;
+  const target=norm(selectedArea);
+  const filtered=all.filter(x=>{
+    const a1=norm(x.appArea);
+    const a2=norm(x.area);
+    return a1===target||a2===target||(a1&&target&&(a1.includes(target)||target.includes(a1)))||(a2&&target&&(a2.includes(target)||target.includes(a2)));
+  });
+  return filtered.length?filtered:all;
+}
+function areaStores(){
+  const all=DATA.stores||[];
+  const selectedArea=String(id('area')?.value||'').trim();
+  if(!selectedArea)return all;
+  const target=norm(selectedArea);
+  const filtered=all.filter(x=>{
+    const a1=norm(x.appArea);
+    const a2=norm(x.area);
+    return a1===target||a2===target||(a1&&target&&(a1.includes(target)||target.includes(a1)))||(a2&&target&&(a2.includes(target)||target.includes(a2)));
+  });
+  return filtered.length?filtered:all;
+}
+function hideAllLookupSuggests_(exceptEl=null){
+  $$('.storeSuggestList,.crewSuggestList').forEach(el=>{
+    if(el!==exceptEl)el.classList.add('hidden');
+  });
+}
+function applyCrewSelection_(c){
+  if(!c)return;
+  id('crewId').value=c.crewId||'';
+  id('driver').value=c.driver||'';
+  id('plate').value=c.plate||'';
+  id('unit').value=c.unit||'';
+  id('vendor').value=c.vendor||'';
+  autoTime(c);
+}
+function renderCrewSuggest_(sourceKey,queryText){
+  const inputEl=id(sourceKey==='crewId'?'crewId':'driver');
+  const fieldEl=inputEl?.closest('.field');
+  if(!fieldEl)return;
+  const listEl=fieldEl.querySelector(`.crewSuggestList[data-for="${sourceKey}"]`);
+  if(!listEl)return;
+  const crews=areaCrews();
+  const q=String(queryText||'').trim().toLowerCase();
+  const matches=q
+    ?crews.filter(c=>String(c.crewId||'').toLowerCase().includes(q)||String(c.driver||'').toLowerCase().includes(q)||String(c.plate||'').toLowerCase().includes(q))
+    :crews;
+  const limited=matches.slice(0,40);
+  if(!limited.length){
+    listEl.innerHTML=`<div class="storeSuggestEmpty">Crew / Driver tidak ditemukan (${crews.length} data master)</div>`;
+    listEl.classList.remove('hidden');
+    return;
+  }
+  listEl.innerHTML=limited.map((c,idx)=>`<button type="button" class="storeSuggestItem" data-idx="${idx}"><span class="ssId">${esc(c.crewId||'-')}</span><span class="ssName">${esc(c.driver||'-')}${c.plate?' · '+esc(c.plate):''}</span></button>`).join('');
+  listEl._items=limited;
+  listEl.querySelectorAll('.storeSuggestItem').forEach(btn=>{
+    const pick=ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      const chosen=listEl._items?.[Number(btn.dataset.idx)];
+      if(!chosen)return;
+      applyCrewSelection_(chosen);
+      hideAllLookupSuggests_();
+    };
+    btn.addEventListener('pointerdown',pick);
+    btn.addEventListener('click',pick);
+  });
+  listEl.classList.remove('hidden');
+}
+function setupCrewRealtimeLookup(){
+  const crewInput=id('crewId');
+  const driverInput=id('driver');
+  if(!crewInput||!driverInput||crewInput.dataset.realtimeWired)return;
+  crewInput.dataset.realtimeWired='1';
+  driverInput.dataset.realtimeWired='1';
+
+  [
+    ['crewId',crewInput,'Cari / ketik Crew ID...'],
+    ['driver',driverInput,'Cari / ketik Nama Driver...']
+  ].forEach(([key,el,ph])=>{
+    el.removeAttribute('list');
+    el.setAttribute('autocomplete','off');
+    el.setAttribute('autocorrect','off');
+    el.setAttribute('spellcheck','false');
+    if(!el.placeholder)el.placeholder=ph;
+    const field=el.closest('.field');
+    if(field){
+      field.classList.add('crewLookupField');
+      if(!field.querySelector(`.crewSuggestList[data-for="${key}"]`)){
+        const box=document.createElement('div');
+        box.className='crewSuggestList hidden';
+        box.dataset.for=key;
+        field.append(box);
+      }
+    }
+    const syncCrewRealtime=(rawVal,forceFill=false,showSuggest=true)=>{
+      const val=String(rawVal||'').trim();
+      if(!val){
+        const otherEl=key==='crewId'?driverInput:crewInput;
+        if(otherEl&&!otherEl.value.trim()){
+          ['plate','unit','vendor','timeIn'].forEach(f=>{if(id(f))id(f).value=''});
+        }
+        if(showSuggest)renderCrewSuggest_(key,'');
+        return;
+      }
+      const lower=val.toLowerCase();
+      const list=areaCrews();
+      const exact=list.find(x=>String(x[key]||'').trim().toLowerCase()===lower);
+      if(exact){
+        applyCrewSelection_(exact);
+        if(forceFill)hideAllLookupSuggests_();
+        else if(showSuggest)renderCrewSuggest_(key,val);
+        return;
+      }
+      if(forceFill){
+        const partial=list.find(x=>String(x[key]||'').trim().toLowerCase().includes(lower));
+        if(partial)applyCrewSelection_(partial);
+        hideAllLookupSuggests_();
+        return;
+      }
+      if(showSuggest)renderCrewSuggest_(key,val);
+    };
+    el.addEventListener('focus',()=>{
+      const box=el.closest('.field')?.querySelector(`.crewSuggestList[data-for="${key}"]`);
+      hideAllLookupSuggests_(box);
+      renderCrewSuggest_(key,el.value);
+    });
+    el.addEventListener('input',e=>syncCrewRealtime(e.target.value,false,true));
+    el.addEventListener('change',e=>syncCrewRealtime(e.target.value,true,false));
+    el.addEventListener('blur',()=>setTimeout(()=>el.closest('.field')?.querySelector(`.crewSuggestList[data-for="${key}"]`)?.classList.add('hidden'),180));
+  });
+}
+function refreshCrewLists(){
+  setupCrewRealtimeLookup();
   const c=areaCrews();
-  id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');
-  id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');
+  if(id('crewList'))id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');
+  if(id('driverList'))id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');
+  const openCrew=document.querySelector('.crewSuggestList[data-for="crewId"]:not(.hidden)');
+  if(openCrew)renderCrewSuggest_('crewId',id('crewId').value);
+  const openDriver=document.querySelector('.crewSuggestList[data-for="driver"]:not(.hidden)');
+  if(openDriver)renderCrewSuggest_('driver',id('driver').value);
+}
+function refreshArea(){
   ['crewId','driver','plate','unit','vendor','timeIn'].forEach(x=>id(x).value='');
+  refreshCrewLists();
   refreshStoreLists();
 }
-function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id(k==='crewId'?'crewId':'driver').value.toLowerCase());if(!c)return;id('crewId').value=c.crewId;id('driver').value=c.driver;id('plate').value=c.plate;id('unit').value=c.unit;id('vendor').value=c.vendor;autoTime(c)}
+function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id(k==='crewId'?'crewId':'driver').value.toLowerCase());if(c)applyCrewSelection_(c)}
 function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=String(c.schedule?.[i]??'').trim(),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
 function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1600/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.8))};r.readAsDataURL(file)})}
 async function setPhoto(file,target,store,key){if(!file)return;const data=await compress(file);if(store)store._photos[key]=data;else state.odo[key]=data;target.src=data;target.classList.remove('hidden')}
-function storeCard(){const i=$$('.storeCard').length,ritIndex=i,stores=areaStores(),optsId=stores.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''),optsName=stores.map(s=>`<option value="${esc(s.name)}">${esc(s.id)}</option>`).join(''),box=document.createElement('div');box.className='storeCard';box._photos={};box.innerHTML=`<div class="storeHead"><b>Toko ${i+1}</b>${i?'<button class="removeBtn" type="button">×</button>':''}</div><div class="storeMeta"><span class="metaChip ritChip">Rit ${ritIndex+1}</span></div><div class="grid"><div class="field"><label class="req">ID Toko</label><input class="sid" list="sid${i}" autocomplete="off" placeholder="Cari / ketik ID Toko..."><datalist id="sid${i}">${optsId}</datalist></div><div class="field"><label class="req">Nama Toko</label><input class="sname" list="sn${i}" autocomplete="off" placeholder="Cari / ketik Nama Toko..."><datalist id="sn${i}">${optsName}</datalist></div></div><div class="costGrid">${COSTS.map(([k,l])=>`<div class="costBox" data-cost="${k}"><label>${l}</label>${k==='tkbm'?'<div class="manualTkbm"><div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div><div class="tkbmLimitText"></div></div><div class="boxTkbm hidden"><div class="boxQtyWrap"><input class="boxQty" inputmode="numeric" value=""><div class="boxQtyCaption">Total Box</div></div><div><div class="money"><b>Rp</b><input class="boxTkbmValue tkbmReadonly" readonly value="0"></div><div class="boxRate"></div></div></div>':'<div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div>'}${k==='parking'?'<div class="parkingLimitText"></div>':''}<div class="dual"><button class="photoBtn upload" type="button">Upload</button><button class="photoBtn camera" type="button">Camera</button></div><input class="fileHidden fu" type="file" accept="image/*"><input class="fileHidden fc" type="file" accept="image/*" capture="environment"><img class="preview hidden"></div>`).join('')}</div>`;id('stores').append(box);wireStore(box);if(!id('mutation').checked)box.querySelector('[data-cost=toll]').classList.add('hidden');return box}
+function storeCard(){
+  const i=$$('.storeCard').length,ritIndex=i,box=document.createElement('div');
+  box.className='storeCard';
+  box._photos={};
+  box.innerHTML=`<div class="storeHead"><b>Toko ${i+1}</b>${i?'<button class="removeBtn" type="button">×</button>':''}</div><div class="storeMeta"><span class="metaChip ritChip">Rit ${ritIndex+1}</span></div><div class="grid"><div class="field storeLookupField"><label class="req">ID Toko</label><input class="sid" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="Cari / ketik ID Toko..."><div class="storeSuggestList hidden" data-for="id"></div></div><div class="field storeLookupField"><label class="req">Nama Toko</label><input class="sname" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Cari / ketik Nama Toko..."><div class="storeSuggestList hidden" data-for="name"></div></div></div><div class="costGrid">${COSTS.map(([k,l])=>`<div class="costBox" data-cost="${k}"><label>${l}</label>${k==='tkbm'?'<div class="manualTkbm"><div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div><div class="tkbmLimitText"></div></div><div class="boxTkbm hidden"><div class="boxQtyWrap"><input class="boxQty" inputmode="numeric" value=""><div class="boxQtyCaption">Total Box</div></div><div><div class="money"><b>Rp</b><input class="boxTkbmValue tkbmReadonly" readonly value="0"></div><div class="boxRate"></div></div></div>':'<div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div>'}${k==='parking'?'<div class="parkingLimitText"></div>':''}<div class="dual"><button class="photoBtn upload" type="button">Upload</button><button class="photoBtn camera" type="button">Camera</button></div><input class="fileHidden fu" type="file" accept="image/*"><input class="fileHidden fc" type="file" accept="image/*" capture="environment"><img class="preview hidden"></div>`).join('')}</div>`;
+  id('stores').append(box);
+  wireStore(box);
+  if(!id('mutation').checked)box.querySelector('[data-cost=toll]').classList.add('hidden');
+  return box;
+}
 function resetStorePricing_(b){
   b._store=null;
   const row=b.querySelector('[data-cost=tkbm]');
@@ -83,15 +232,48 @@ function resetStorePricing_(b){
     if(parkingText){parkingText.textContent='';parkingText.classList.remove('limitExceeded')}
   }
 }
+function renderStoreSuggest_(b,sourceKey,queryText){
+  const listEl=b.querySelector(`.storeSuggestList[data-for="${sourceKey}"]`);
+  if(!listEl)return;
+  const stores=areaStores();
+  const q=String(queryText||'').trim().toLowerCase();
+  const matches=q
+    ?stores.filter(s=>String(s.id||'').toLowerCase().includes(q)||String(s.name||'').toLowerCase().includes(q))
+    :stores;
+  const limited=matches.slice(0,40);
+  if(!limited.length){
+    listEl.innerHTML=`<div class="storeSuggestEmpty">Toko tidak ditemukan (${stores.length} data master)</div>`;
+    listEl.classList.remove('hidden');
+    return;
+  }
+  listEl.innerHTML=limited.map((s,idx)=>`<button type="button" class="storeSuggestItem" data-idx="${idx}"><span class="ssId">${esc(s.id)}</span><span class="ssName">${esc(s.name)}</span></button>`).join('');
+  listEl._items=limited;
+  listEl.querySelectorAll('.storeSuggestItem').forEach(btn=>{
+    const pick=ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      const chosen=listEl._items?.[Number(btn.dataset.idx)];
+      if(!chosen)return;
+      b.querySelector('.sid').value=chosen.id;
+      b.querySelector('.sname').value=chosen.name;
+      applyStorePricing(b,chosen);
+      hideAllLookupSuggests_();
+    };
+    btn.addEventListener('pointerdown',pick);
+    btn.addEventListener('click',pick);
+  });
+  listEl.classList.remove('hidden');
+}
 function wireStore(b){
   b.querySelector('.removeBtn')?.addEventListener('click',()=>{b.remove();$$('.storeCard').forEach((x,i)=>x.querySelector('.storeHead b').textContent='Toko '+(i+1));syncRitase()});
   const sidEl=b.querySelector('.sid');
   const snameEl=b.querySelector('.sname');
-  const syncRealtime=(sourceKey,rawVal,forceFill=false)=>{
+  const syncRealtime=(sourceKey,rawVal,forceFill=false,showSuggest=true)=>{
     const val=String(rawVal||'').trim();
     if(!val){
       const otherEl=sourceKey==='id'?snameEl:sidEl;
       if(otherEl&&!otherEl.value.trim())resetStorePricing_(b);
+      if(showSuggest)renderStoreSuggest_(b,sourceKey,'');
       return;
     }
     const lower=val.toLowerCase();
@@ -103,6 +285,8 @@ function wireStore(b){
       if(!b._store||String(b._store.id||'').toLowerCase()!==String(exact.id||'').toLowerCase()||forceFill){
         applyStorePricing(b,exact);
       }
+      if(forceFill)hideAllLookupSuggests_();
+      else if(showSuggest)renderStoreSuggest_(b,sourceKey,val);
       return;
     }
     if(forceFill){
@@ -112,12 +296,21 @@ function wireStore(b){
         snameEl.value=partial.name;
         applyStorePricing(b,partial);
       }
+      hideAllLookupSuggests_();
+      return;
     }
+    if(showSuggest)renderStoreSuggest_(b,sourceKey,val);
   };
-  sidEl.addEventListener('input',e=>syncRealtime('id',e.target.value,false));
-  sidEl.addEventListener('change',e=>syncRealtime('id',e.target.value,true));
-  snameEl.addEventListener('input',e=>syncRealtime('name',e.target.value,false));
-  snameEl.addEventListener('change',e=>syncRealtime('name',e.target.value,true));
+  sidEl.addEventListener('focus',()=>{hideAllLookupSuggests_(b.querySelector('.storeSuggestList[data-for="id"]'));renderStoreSuggest_(b,'id',sidEl.value)});
+  sidEl.addEventListener('input',e=>syncRealtime('id',e.target.value,false,true));
+  sidEl.addEventListener('change',e=>syncRealtime('id',e.target.value,true,false));
+  sidEl.addEventListener('blur',()=>setTimeout(()=>b.querySelector('.storeSuggestList[data-for="id"]')?.classList.add('hidden'),180));
+
+  snameEl.addEventListener('focus',()=>{hideAllLookupSuggests_(b.querySelector('.storeSuggestList[data-for="name"]'));renderStoreSuggest_(b,'name',snameEl.value)});
+  snameEl.addEventListener('input',e=>syncRealtime('name',e.target.value,false,true));
+  snameEl.addEventListener('change',e=>syncRealtime('name',e.target.value,true,false));
+  snameEl.addEventListener('blur',()=>setTimeout(()=>b.querySelector('.storeSuggestList[data-for="name"]')?.classList.add('hidden'),180));
+
   b.querySelectorAll('[data-cost]').forEach(row=>{const key=row.dataset.cost,up=row.querySelector('.fu'),cam=row.querySelector('.fc'),img=row.querySelector('.preview');row.querySelector('.cost').oninput=e=>e.target.value=rp(e.target.value);row.querySelector('.upload').onclick=()=>up.click();row.querySelector('.camera').onclick=()=>cam.click();up.onchange=()=>setPhoto(up.files[0],img,b,key);cam.onchange=()=>setPhoto(cam.files[0],img,b,key)})
 }
 function applyStorePricing(b,s){
@@ -131,25 +324,21 @@ function applyStorePricing(b,s){
 }
 function refreshStoreLists(){
   const stores=areaStores();
-  const optsId=stores.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-  const optsName=stores.map(x=>`<option value="${esc(x.name)}">${esc(x.id)}</option>`).join('');
   $$('.storeCard').forEach(b=>{
-    const dlId=b.querySelector('datalist[id^=sid]');
-    const dlName=b.querySelector('datalist[id^=sn]');
-    if(dlId)dlId.innerHTML=optsId;
-    if(dlName)dlName.innerHTML=optsName;
-    const sidVal=String(b.querySelector('.sid')?.value||'').trim().toLowerCase();
-    const snameVal=String(b.querySelector('.sname')?.value||'').trim().toLowerCase();
+    const sidEl=b.querySelector('.sid');
+    const snameEl=b.querySelector('.sname');
+    const sidVal=String(sidEl?.value||'').trim().toLowerCase();
+    const snameVal=String(snameEl?.value||'').trim().toLowerCase();
     const matched=stores.find(x=>(sidVal&&String(x.id).toLowerCase()===sidVal)||(snameVal&&String(x.name).toLowerCase()===snameVal));
     if(matched){
-      if(sidVal&&b.querySelector('.sname').value!==matched.name)b.querySelector('.sname').value=matched.name;
-      if(snameVal&&b.querySelector('.sid').value!==matched.id)b.querySelector('.sid').value=matched.id;
+      if(sidVal&&snameEl.value!==matched.name)snameEl.value=matched.name;
+      if(snameVal&&sidEl.value!==matched.id)sidEl.value=matched.id;
       b._store=matched;
       const limitText=b.querySelector('[data-cost=tkbm] .tkbmLimitText');
       const parkingText=b.querySelector('[data-cost=parking] .parkingLimitText');
       const limit=num(matched.tkbmLimit);
       const parkingLimit=num(matched.parkingLimit);
-      if(limitText&&!b.querySelector('[data-cost=tkbm] .tkbmLimitText').classList.contains('limitExceeded')){
+      if(limitText&&!limitText.classList.contains('limitExceeded')){
         limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';
       }
       if(parkingText&&!parkingText.classList.contains('limitExceeded')){
@@ -158,6 +347,10 @@ function refreshStoreLists(){
     }else if(b._store&&(sidVal||snameVal)){
       b._store=null;
     }
+    const openIdSuggest=b.querySelector('.storeSuggestList[data-for="id"]:not(.hidden)');
+    if(openIdSuggest)renderStoreSuggest_(b,'id',sidEl.value);
+    const openNameSuggest=b.querySelector('.storeSuggestList[data-for="name"]:not(.hidden)');
+    if(openNameSuggest)renderStoreSuggest_(b,'name',snameEl.value);
   });
 }
 function validate1(){if(id('mutation').checked){const row=id('mutationRows').querySelector('.mutationRowV2');if(!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;}if(!id('date').value||!id('area').value||!id('crewId').value||!id('driver').value||!id('timeIn').value||!id('timeOut').value)return toast('Lengkapi semua field wajib.'),false;const a=num(id('kmStart').value),b=num(id('kmEnd').value);if(!a||!b||b<=a)return toast('KM Akhir wajib lebih besar dari KM Awal.'),false;if(!state.odo.start||!state.odo.end)return toast('Foto Odometer KM Awal dan KM Akhir wajib.'),false;return true}
@@ -461,17 +654,15 @@ function applyBootstrapData(rawData,fromCache=false){
   id('area').innerHTML='<option value="">Pilih Area</option>'+DATA.areas.map(x=>`<option>${esc(x)}</option>`).join('');
   if(keepArea&&DATA.areas.some(x=>norm(x)===norm(keepArea))){
     id('area').value=keepArea;
-    const c=areaCrews();
-    id('crewList').innerHTML=c.map(x=>`<option value="${esc(x.crewId)}">${esc(x.driver)}</option>`).join('');
-    id('driverList').innerHTML=c.map(x=>`<option value="${esc(x.driver)}">${esc(x.crewId)}</option>`).join('');
     if(keepCrewId)id('crewId').value=keepCrewId;
     if(keepDriver)id('driver').value=keepDriver;
     if(keepPlate)id('plate').value=keepPlate;
     if(keepUnit)id('unit').value=keepUnit;
     if(keepVendor)id('vendor').value=keepVendor;
     if(keepTimeIn)id('timeIn').value=keepTimeIn;
-    refreshStoreLists();
   }
+  refreshCrewLists();
+  refreshStoreLists();
 
   if(id('mutation').checked){
     const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
@@ -490,8 +681,8 @@ function applyBootstrapData(rawData,fromCache=false){
   id('overtimeReason').innerHTML='<option value="">Pilih Reason Overtime</option>'+DATA.overtimeReasons.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
   if(!fromCache){
     try{sessionStorage.setItem(BOOT_CACHE_KEY,JSON.stringify({ts:Date.now(),data:DATA}))}catch(_){}
-    if(changed&&!state.syncingMaster&&id('app')&&!id('app').classList.contains('hidden')){
-      toast('Data master toko / sheet diperbarui.');
+    if(changed&&id('app')&&!id('app').classList.contains('hidden')){
+      toast('Data master crew & toko diperbarui.');
     }
   }
 }
@@ -518,8 +709,12 @@ function startRealtimeMasterSync(){
     if(document.visibilityState==='visible')syncMasterRealtime(true);
   });
 }
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('.storeLookupField')&&!e.target.closest('.crewLookupField'))hideAllLookupSuggests_();
+});
+setupCrewRealtimeLookup();
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
-id('area').onchange=refreshArea;id('crewId').onchange=()=>pickCrew('crewId');id('driver').onchange=()=>pickCrew('driver');id('date').onchange=()=>{const c=areaCrews().find(x=>x.crewId===id('crewId').value);if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
+id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
 id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
@@ -529,7 +724,7 @@ updateDeviceClock();setInterval(updateDeviceClock,1000);startRealtimeMasterSync(
   let cached=null;
   try{
     const rawCache=JSON.parse(sessionStorage.getItem(BOOT_CACHE_KEY)||'null');
-    if(rawCache&&rawCache.data&&(Date.now()-(rawCache.ts||0))<60*1000)cached=rawCache.data;
+    if(rawCache&&rawCache.data&&(Date.now()-(rawCache.ts||0))<30*1000)cached=rawCache.data;
   }catch(_){}
   if(cached){
     applyBootstrapData(cached,true);

@@ -43,8 +43,16 @@
 .storeSuggestItem .ssName{flex:1 1 auto;min-width:0;font-size:12px;font-weight:800;color:#112b45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .storeSuggestEmpty{padding:10px 12px;font-size:11px;color:#63788c;text-align:center;background:#ffffff}
 
+.fieldHint {
+  display: block;
+  margin: 5px 2px 0;
+  color: #587084;
+  font-size: 11px;
+  line-height: 1.35;
+}
 
-/* PATCH: Nominal Toll field outline remains visible over the white input surface */
+
+/* Nominal Toll input: preserve visible outline on white surface */
 .mutTollWrap .money {
   box-sizing: border-box !important;
   min-height: 40px !important;

@@ -42,3 +42,28 @@
 .storeSuggestItem .ssId{flex:0 0 auto;font-size:11px;font-weight:950;color:#0b659f;background:#dceeff;padding:3px 7px;border-radius:7px}
 .storeSuggestItem .ssName{flex:1 1 auto;min-width:0;font-size:12px;font-weight:800;color:#112b45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .storeSuggestEmpty{padding:10px 12px;font-size:11px;color:#63788c;text-align:center;background:#ffffff}
+
+
+/* PATCH: Nominal Toll field outline remains visible over the white input surface */
+.mutTollWrap .money {
+  box-sizing: border-box !important;
+  min-height: 40px !important;
+  background: #fff !important;
+  border: 1.5px solid #8eabc0 !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 0 0 1px rgba(22, 58, 95, .08) !important;
+  overflow: hidden !important;
+}
+.mutTollWrap .money b {
+  flex: 0 0 auto !important;
+  background: transparent !important;
+}
+.mutTollWrap .money input,
+.mutTollWrap .money input:focus {
+  min-width: 0 !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}

@@ -63,8 +63,63 @@ function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id
 function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=String(c.schedule?.[i]??'').trim(),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
 function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1600/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.8))};r.readAsDataURL(file)})}
 async function setPhoto(file,target,store,key){if(!file)return;const data=await compress(file);if(store)store._photos[key]=data;else state.odo[key]=data;target.src=data;target.classList.remove('hidden')}
-function storeCard(){const i=$$('.storeCard').length,ritIndex=i,stores=areaStores(),optsId=stores.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''),optsName=stores.map(s=>`<option value="${esc(s.name)}">${esc(s.id)}</option>`).join(''),box=document.createElement('div');box.className='storeCard';box._photos={};box.innerHTML=`<div class="storeHead"><b>Toko ${i+1}</b>${i?'<button class="removeBtn" type="button">×</button>':''}</div><div class="storeMeta"><span class="metaChip ritChip">Rit ${ritIndex+1}</span></div><div class="grid"><div class="field"><label class="req">ID Toko</label><input class="sid" list="sid${i}"><datalist id="sid${i}">${optsId}</datalist></div><div class="field"><label class="req">Nama Toko</label><input class="sname" list="sn${i}"><datalist id="sn${i}">${optsName}</datalist></div></div><div class="costGrid">${COSTS.map(([k,l])=>`<div class="costBox" data-cost="${k}"><label>${l}</label>${k==='tkbm'?'<div class="manualTkbm"><div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div><div class="tkbmLimitText"></div></div><div class="boxTkbm hidden"><div class="boxQtyWrap"><input class="boxQty" inputmode="numeric" value=""><div class="boxQtyCaption">Total Box</div></div><div><div class="money"><b>Rp</b><input class="boxTkbmValue tkbmReadonly" readonly value="0"></div><div class="boxRate"></div></div></div>':'<div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div>'}${k==='parking'?'<div class="parkingLimitText"></div>':''}<div class="dual"><button class="photoBtn upload" type="button">Upload</button><button class="photoBtn camera" type="button">Camera</button></div><input class="fileHidden fu" type="file" accept="image/*"><input class="fileHidden fc" type="file" accept="image/*" capture="environment"><img class="preview hidden"></div>`).join('')}</div>`;id('stores').append(box);wireStore(box);if(!id('mutation').checked)box.querySelector('[data-cost=toll]').classList.add('hidden');return box}
-function wireStore(b){b.querySelector('.removeBtn')?.addEventListener('click',()=>{b.remove();$$('.storeCard').forEach((x,i)=>x.querySelector('.storeHead b').textContent='Toko '+(i+1));syncRitase()});const sync=(k,v)=>{const s=areaStores().find(x=>String(x[k]).toLowerCase()===v.toLowerCase());if(s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s)}};b.querySelector('.sid').onchange=e=>sync('id',e.target.value);b.querySelector('.sname').onchange=e=>sync('name',e.target.value);b.querySelectorAll('[data-cost]').forEach(row=>{const key=row.dataset.cost,up=row.querySelector('.fu'),cam=row.querySelector('.fc'),img=row.querySelector('.preview');row.querySelector('.cost').oninput=e=>e.target.value=rp(e.target.value);row.querySelector('.upload').onclick=()=>up.click();row.querySelector('.camera').onclick=()=>cam.click();up.onchange=()=>setPhoto(up.files[0],img,b,key);cam.onchange=()=>setPhoto(cam.files[0],img,b,key)})}
+function storeCard(){const i=$$('.storeCard').length,ritIndex=i,stores=areaStores(),optsId=stores.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''),optsName=stores.map(s=>`<option value="${esc(s.name)}">${esc(s.id)}</option>`).join(''),box=document.createElement('div');box.className='storeCard';box._photos={};box.innerHTML=`<div class="storeHead"><b>Toko ${i+1}</b>${i?'<button class="removeBtn" type="button">×</button>':''}</div><div class="storeMeta"><span class="metaChip ritChip">Rit ${ritIndex+1}</span></div><div class="grid"><div class="field"><label class="req">ID Toko</label><input class="sid" list="sid${i}" autocomplete="off" placeholder="Cari / ketik ID Toko..."><datalist id="sid${i}">${optsId}</datalist></div><div class="field"><label class="req">Nama Toko</label><input class="sname" list="sn${i}" autocomplete="off" placeholder="Cari / ketik Nama Toko..."><datalist id="sn${i}">${optsName}</datalist></div></div><div class="costGrid">${COSTS.map(([k,l])=>`<div class="costBox" data-cost="${k}"><label>${l}</label>${k==='tkbm'?'<div class="manualTkbm"><div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div><div class="tkbmLimitText"></div></div><div class="boxTkbm hidden"><div class="boxQtyWrap"><input class="boxQty" inputmode="numeric" value=""><div class="boxQtyCaption">Total Box</div></div><div><div class="money"><b>Rp</b><input class="boxTkbmValue tkbmReadonly" readonly value="0"></div><div class="boxRate"></div></div></div>':'<div class="money"><b>Rp</b><input class="cost" inputmode="numeric" value="0"></div>'}${k==='parking'?'<div class="parkingLimitText"></div>':''}<div class="dual"><button class="photoBtn upload" type="button">Upload</button><button class="photoBtn camera" type="button">Camera</button></div><input class="fileHidden fu" type="file" accept="image/*"><input class="fileHidden fc" type="file" accept="image/*" capture="environment"><img class="preview hidden"></div>`).join('')}</div>`;id('stores').append(box);wireStore(box);if(!id('mutation').checked)box.querySelector('[data-cost=toll]').classList.add('hidden');return box}
+function resetStorePricing_(b){
+  b._store=null;
+  const row=b.querySelector('[data-cost=tkbm]');
+  if(row){
+    row.querySelector('.boxTkbm')?.classList.add('hidden');
+    row.querySelector('.manualTkbm')?.classList.remove('hidden');
+    const cost=row.querySelector('.cost');
+    if(cost){cost.readOnly=false;cost.value='0'}
+    const boxValue=row.querySelector('.boxTkbmValue');
+    if(boxValue)boxValue.value='0';
+    const limitText=row.querySelector('.tkbmLimitText');
+    if(limitText){limitText.textContent='';limitText.classList.remove('limitExceeded')}
+  }
+  const parkingRow=b.querySelector('[data-cost=parking]');
+  if(parkingRow){
+    const parkingText=parkingRow.querySelector('.parkingLimitText');
+    if(parkingText){parkingText.textContent='';parkingText.classList.remove('limitExceeded')}
+  }
+}
+function wireStore(b){
+  b.querySelector('.removeBtn')?.addEventListener('click',()=>{b.remove();$$('.storeCard').forEach((x,i)=>x.querySelector('.storeHead b').textContent='Toko '+(i+1));syncRitase()});
+  const sidEl=b.querySelector('.sid');
+  const snameEl=b.querySelector('.sname');
+  const syncRealtime=(sourceKey,rawVal,forceFill=false)=>{
+    const val=String(rawVal||'').trim();
+    if(!val){
+      const otherEl=sourceKey==='id'?snameEl:sidEl;
+      if(otherEl&&!otherEl.value.trim())resetStorePricing_(b);
+      return;
+    }
+    const lower=val.toLowerCase();
+    const list=areaStores();
+    const exact=list.find(x=>String(x[sourceKey]||'').trim().toLowerCase()===lower);
+    if(exact){
+      if(sourceKey==='id'&&snameEl.value!==exact.name)snameEl.value=exact.name;
+      if(sourceKey==='name'&&sidEl.value!==exact.id)sidEl.value=exact.id;
+      if(!b._store||String(b._store.id||'').toLowerCase()!==String(exact.id||'').toLowerCase()||forceFill){
+        applyStorePricing(b,exact);
+      }
+      return;
+    }
+    if(forceFill){
+      const partial=list.find(x=>String(x[sourceKey]||'').trim().toLowerCase().includes(lower));
+      if(partial){
+        sidEl.value=partial.id;
+        snameEl.value=partial.name;
+        applyStorePricing(b,partial);
+      }
+    }
+  };
+  sidEl.addEventListener('input',e=>syncRealtime('id',e.target.value,false));
+  sidEl.addEventListener('change',e=>syncRealtime('id',e.target.value,true));
+  snameEl.addEventListener('input',e=>syncRealtime('name',e.target.value,false));
+  snameEl.addEventListener('change',e=>syncRealtime('name',e.target.value,true));
+  b.querySelectorAll('[data-cost]').forEach(row=>{const key=row.dataset.cost,up=row.querySelector('.fu'),cam=row.querySelector('.fc'),img=row.querySelector('.preview');row.querySelector('.cost').oninput=e=>e.target.value=rp(e.target.value);row.querySelector('.upload').onclick=()=>up.click();row.querySelector('.camera').onclick=()=>cam.click();up.onchange=()=>setPhoto(up.files[0],img,b,key);cam.onchange=()=>setPhoto(cam.files[0],img,b,key)})
+}
 function applyStorePricing(b,s){
   b._store=s;
   const row=b.querySelector('[data-cost=tkbm]'),box=row.querySelector('.boxTkbm'),manual=row.querySelector('.manualTkbm'),cost=row.querySelector('.cost'),boxValue=row.querySelector('.boxTkbmValue'),limitText=row.querySelector('.tkbmLimitText'),isBox=String(s.uom||'').trim().toLowerCase()==='box'&&num(s.standardPricePerBox)>0,limit=num(s.tkbmLimit);
@@ -87,6 +142,8 @@ function refreshStoreLists(){
     const snameVal=String(b.querySelector('.sname')?.value||'').trim().toLowerCase();
     const matched=stores.find(x=>(sidVal&&String(x.id).toLowerCase()===sidVal)||(snameVal&&String(x.name).toLowerCase()===snameVal));
     if(matched){
+      if(sidVal&&b.querySelector('.sname').value!==matched.name)b.querySelector('.sname').value=matched.name;
+      if(snameVal&&b.querySelector('.sid').value!==matched.id)b.querySelector('.sid').value=matched.id;
       b._store=matched;
       const limitText=b.querySelector('[data-cost=tkbm] .tkbmLimitText');
       const parkingText=b.querySelector('[data-cost=parking] .parkingLimitText');

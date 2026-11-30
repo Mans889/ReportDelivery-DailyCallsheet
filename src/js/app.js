@@ -1,9 +1,9 @@
 import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={};
+let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={},SUMMARY_MASTER_CREWS=[];
 const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
-const BOOT_CACHE_KEY='callsheet_boot_cache_v4';
+const BOOT_CACHE_KEY='callsheet_boot_cache_v5';
 const MASTER_SYNC_MS=10000;
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const proper=v=>String(v||'').toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).trim();
@@ -201,6 +201,27 @@ function refreshArea(){
 }
 function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id(k==='crewId'?'crewId':'driver').value.toLowerCase());if(c)applyCrewSelection_(c)}
 function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=String(c.schedule?.[i]??'').trim(),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
+function updateKmWarning(){
+  const startEl=id('kmStart'),endEl=id('kmEnd');
+  if(!startEl||!endEl)return;
+  const host=endEl.closest('.field')||endEl.parentElement;
+  if(!host)return;
+  let warn=id('kmDiffWarning');
+  if(!warn){
+    warn=document.createElement('div');
+    warn.id='kmDiffWarning';
+    warn.className='kmDiffWarning hidden';
+    host.append(warn);
+  }
+  const a=num(startEl.value),b=num(endEl.value),diff=b-a;
+  if(a>0&&b>a&&diff>150){
+    warn.textContent=`Total ${diff.toLocaleString('id-ID')}KM, apakah anda yakin??`;
+    warn.classList.remove('hidden');
+  }else{
+    warn.textContent='';
+    warn.classList.add('hidden');
+  }
+}
 function compress(file){return new Promise((ok,no)=>{const r=new FileReader(),im=new Image();r.onerror=no;im.onerror=no;r.onload=()=>im.src=r.result;im.onload=()=>{const q=document.createElement('canvas'),z=Math.min(1,1600/Math.max(im.width,im.height));q.width=im.width*z;q.height=im.height*z;q.getContext('2d').drawImage(im,0,0,q.width,q.height);ok(q.toDataURL('image/jpeg',.8))};r.readAsDataURL(file)})}
 async function setPhoto(file,target,store,key){if(!file)return;const data=await compress(file);if(store)store._photos[key]=data;else state.odo[key]=data;target.src=data;target.classList.remove('hidden')}
 function storeCard(){
@@ -442,6 +463,15 @@ function downloadUrl(u){const m=String(u).match(/[-\w]{25,}/);return m?`https://
 async function poll(job){for(let i=0;i<48;i++){await new Promise(r=>setTimeout(r,5000));const x=await api('status',{jobId:job});if(x.status==='DONE'){id('pdfStatus').innerHTML=`<a class="pdfBtn downloadBtn pdfReadyBtn" href="${esc(downloadUrl(x.pdfUrl))}">⬇ Download PDF</a>`;return}if(String(x.status).startsWith('ERROR')){id('pdfStatus').textContent='PDF gagal diproses. Silakan coba lagi.';return}}id('pdfStatus').textContent='PDF masih diproses. Silakan refresh beberapa saat lagi.'}
 function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==='[object Date]'&&!isNaN(v)){return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0')}const s=String(v).trim();let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=s.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function formatSummaryDateLabel(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:iso}
+function weekFromIsoDate(iso){
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return'';
+  const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));
+  const startYear=new Date(d.getFullYear(),0,1);
+  const days=Math.floor((d-startYear)/86400000);
+  const wk=Math.ceil((days+startYear.getDay()+1)/7);
+  return 'Week '+wk;
+}
 function extractSummaryArray(raw){
   if(Array.isArray(raw))return raw;
   if(raw&&typeof raw==='object'){
@@ -461,11 +491,24 @@ function extractSummaryArray(raw){
   }
   return [];
 }
-function extractAreaTotals(raw){
+function extractMasterCrewsFromSummary(raw){
+  const src=(raw&&typeof raw==='object'&&Array.isArray(raw.masterCrews))
+    ?raw.masterCrews
+    :(raw&&raw.data&&typeof raw.data==='object'&&Array.isArray(raw.data.masterCrews)?raw.data.masterCrews:(DATA.crews||[]));
+  return src.map(c=>({
+    area:String(c.appArea||c.area||'').trim(),
+    crewId:String(c.crewId||'').trim(),
+    driver:String(c.driver||'').trim(),
+    plate:plate(c.plate),
+    unit:String(c.unit||'').trim()
+  })).filter(c=>c.area&&(c.driver||c.crewId));
+}
+function extractAreaTotals(raw,masterCrews){
   const mapOut={};
-  const masterMap=(DATA.crews||[]).reduce((acc,c)=>{
-    const a=String(c.appArea||c.area||'').trim();
-    const u=String(c.crewId||c.plate||'').trim().toUpperCase();
+  const masterMap=(masterCrews||[]).reduce((acc,c)=>{
+    const a=String(c.area||'').trim();
+    // Hitung unik per unit/nopol agar DC Cikarang = 20 sesuai unit fisik di MASTER-DATA
+    const u=plate(c.plate)||String(c.crewId||'').trim().toUpperCase()||String(c.driver||'').trim().toUpperCase();
     if(a&&u){
       if(!acc[a])acc[a]=new Set();
       acc[a].add(u);
@@ -484,6 +527,21 @@ function extractAreaTotals(raw){
   }
   return mapOut;
 }
+function ensureUnreportPanel(){
+  const drvTable=id('driverSummaryTable');
+  if(!drvTable)return null;
+  const drvPanel=drvTable.closest('.summaryPanel')||drvTable.parentElement;
+  if(!drvPanel||!drvPanel.parentNode)return null;
+  let panel=id('unreportSummaryPanel');
+  if(!panel){
+    panel=document.createElement('div');
+    panel.id='unreportSummaryPanel';
+    panel.className='summaryPanel';
+    panel.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"><h2 style="margin:0;font-size:13px;font-weight:700;line-height:1.25;color:#b91c1c;">Un-Report Driver!</h2><span id="unreportCountBadge" style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#fee2e2;color:#b91c1c;">0 Driver</span></div><div class="tableScroll"><table id="unreportDriverTable"></table></div>`;
+    drvPanel.parentNode.insertBefore(panel,drvPanel);
+  }
+  return id('unreportDriverTable');
+}
 function ensureDriverFilterControl(){
   const drvTable=id('driverSummaryTable');
   if(!drvTable||id('summaryDriverFilter'))return;
@@ -496,6 +554,7 @@ function ensureDriverFilterControl(){
 function applySummaryScreenLabels(){
   const screen=id('summaryScreen');
   if(!screen)return;
+  ensureUnreportPanel();
   ensureDriverFilterControl();
   screen.querySelectorAll('h2,h3,.sectionTitle,.blockTitle,b,strong').forEach(el=>{
     if(el.children.length)return;
@@ -522,7 +581,8 @@ async function loadSummary(){
   try{
     const raw=await api('summary');
     SUMMARY=extractSummaryArray(raw);
-    SUMMARY_AREA_TOTALS=extractAreaTotals(raw);
+    SUMMARY_MASTER_CREWS=extractMasterCrewsFromSummary(raw);
+    SUMMARY_AREA_TOTALS=extractAreaTotals(raw,SUMMARY_MASTER_CREWS);
     fillSummaryFilters();
     renderSummary();
     id('summaryLoading').classList.add('hidden');
@@ -603,6 +663,70 @@ function renderSummary(){
     return `<tr><td>${esc(k.area)}</td><td>${k.totalUnit}</td><td><span style="color:${unitColor};font-weight:700;">${k.unitCount}</span></td><td>${k.ot}</td><td>${k.storeCount}</td><td>${k.mutCount}</td><td>Rp ${rp(k.rp)}</td></tr>`;
   }).join('')+'</tbody>';
 
+  // Tabel Un-Report Driver! berdasarkan MASTER-DATA
+  const unreportTable=ensureUnreportPanel();
+  if(unreportTable){
+    const todayIso=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+    const activeDates=selDate
+      ?[selDate]
+      :([...new Set(areaBaseRows.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse().slice(0,1));
+    const targetDateIso=activeDates[0]||todayIso;
+    const matchedWeekRow=areaBaseRows.find(x=>summaryDateKey(x.date)===targetDateIso&&x.week);
+    const targetWeek=selWeek||(matchedWeekRow?String(matchedWeekRow.week).trim():weekFromIsoDate(targetDateIso));
+    const targetDateLabel=formatSummaryDateLabel(targetDateIso);
+
+    const reportedSet=new Set();
+    areaBaseRows.forEach(x=>{
+      const ar=norm(x.area);
+      const drv=String(x.driver||'').trim().toLowerCase();
+      const cid=String(x.crewId||'').trim().toLowerCase();
+      if(drv&&drv!=='-')reportedSet.add(ar+'|drv|'+drv);
+      if(cid)reportedSet.add(ar+'|cid|'+cid);
+    });
+
+    const masterList=SUMMARY_MASTER_CREWS.length?SUMMARY_MASTER_CREWS:(DATA.crews||[]).map(c=>({
+      area:String(c.appArea||c.area||'').trim(),
+      crewId:String(c.crewId||'').trim(),
+      driver:String(c.driver||'').trim()
+    }));
+
+    const seenMasterDriver=new Set();
+    const unreportRows=[];
+    masterList.forEach(m=>{
+      const areaName=String(m.area||'').trim();
+      const driverName=String(m.driver||'').trim();
+      const crewCode=String(m.crewId||'').trim();
+      if(!areaName||!driverName)return;
+      if(selArea&&norm(areaName)!==norm(selArea))return;
+      if(selDriver&&driverName!==selDriver)return;
+      const dedupKey=norm(areaName)+'|'+driverName.toLowerCase();
+      if(seenMasterDriver.has(dedupKey))return;
+      seenMasterDriver.add(dedupKey);
+
+      const isReported=reportedSet.has(norm(areaName)+'|drv|'+driverName.toLowerCase())
+        ||(crewCode&&reportedSet.has(norm(areaName)+'|cid|'+crewCode.toLowerCase()));
+      if(!isReported){
+        unreportRows.push({
+          week:targetWeek||'-',
+          date:targetDateLabel||'-',
+          area:areaName,
+          driver:driverName,
+          reason:'Belum Report!'
+        });
+      }
+    });
+
+    unreportRows.sort((a,b)=>a.area.localeCompare(b.area,'id')||a.driver.localeCompare(b.driver,'id'));
+    const badge=id('unreportCountBadge');
+    if(badge)badge.textContent=`${unreportRows.length} Driver`;
+
+    unreportTable.innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Nama Driver</th><th>Reason</th></tr></thead><tbody>'
+      +(unreportRows.length
+        ?unreportRows.map(u=>`<tr><td>${esc(u.week)}</td><td>${esc(u.date)}</td><td>${esc(u.area)}</td><td>${esc(u.driver)}</td><td><span style="color:#dc2626;font-weight:800;">${esc(u.reason)}</span></td></tr>`).join('')
+        :'<tr><td colspan="5" style="text-align:center;color:#16a34a;font-weight:700;">Semua driver sudah report!</td></tr>')
+      +'</tbody>';
+  }
+
   const drv={};
   rows.forEach(x=>{
     const k=[x.week,x.date,x.area,x.unit,x.driver].join('|');
@@ -611,12 +735,17 @@ function renderSummary(){
     drv[k].rp+=Number(x.reimbursement||0);
   });
 
-  const sortedDrivers=Object.values(drv).sort((a,b)=>b.rp-a.rp||b.ot-a.ot||String(a.driver).localeCompare(String(b.driver),'id'));
+  // Sort otomatis berdasarkan Area -> Tipe Unit -> Driver
+  const sortedDrivers=Object.values(drv).sort((a,b)=>
+    String(a.area||'').localeCompare(String(b.area||''),'id')
+    ||String(a.unit||'').localeCompare(String(b.unit||''),'id')
+    ||String(a.driver||'').localeCompare(String(b.driver||''),'id')
+  );
   id('driverSummaryTable').innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Tipe Unit</th><th>Driver</th><th>Overtime</th><th>Reimbursement</th></tr></thead><tbody>'+sortedDrivers.map(x=>`<tr><td>${esc(x.week)}</td><td>${esc(x.date)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${esc(x.driver)}</td><td>${x.ot}</td><td>Rp ${rp(x.rp)}</td></tr>`).join('')+'</tbody>';
 }
 function fakePhoto(t){const c=document.createElement('canvas');c.width=700;c.height=400;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,700,400);g.addColorStop(0,'#143e6a');g.addColorStop(1,'#43d4b1');x.fillStyle=g;x.fillRect(0,0,700,400);x.fillStyle='white';x.textAlign='center';x.font='bold 38px Arial';x.fillText('TEST EVIDENCE',350,180);x.font='24px Arial';x.fillText(t,350,230);return c.toDataURL('image/jpeg',.75)}
 function openAdmin(){if(state.admin){state.admin=false;id('adminFill').classList.add('hidden');id('adminLock').textContent='🔒';toast('Mode Admin dikunci kembali.');return}id('adminPin').value='';id('adminError').textContent='';id('adminModal').classList.remove('hidden')}function closeAdmin(){id('adminModal').classList.add('hidden')}function verify(){if(id('adminPin').value!=='9940')return id('adminError').textContent='PIN salah.';state.admin=true;id('adminFill').classList.remove('hidden');id('adminLock').textContent='🔓';closeAdmin()}
-function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}
+function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';updateKmWarning();state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}
 function computeMasterSignature(d){
   return JSON.stringify({
     areas:d.areas||[],
@@ -714,7 +843,7 @@ document.addEventListener('pointerdown',e=>{
 });
 setupCrewRealtimeLookup();
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
-id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>e.target.value=e.target.value.replace(/\D/g,''));id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
+id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');updateKmWarning()});id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
 id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;

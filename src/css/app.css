@@ -224,3 +224,44 @@
   .mutationRowV2{grid-template-columns:1fr!important}
   .mutationJobOrderField{grid-column:1}
 }
+
+/* ===== Mobile fix: store autocomplete must float above following fields ===== */
+.storeCard{position:relative;overflow:visible!important}
+.storeCard:focus-within{z-index:35}
+.storeLookupField{position:relative;z-index:3;min-width:0}
+.storeLookupField:focus-within{z-index:120}
+.storeSuggestList{z-index:9999!important;max-height:min(260px,42vh)!important;overscroll-behavior:contain;isolation:isolate}
+.storeSuggestList:not(.hidden){display:block!important}
+.storeSuggestItem{position:relative;z-index:1;min-height:40px;touch-action:manipulation}
+.storeLookupField input{position:relative;z-index:2}
+/* Keep store form parents from clipping the floating search result list. */
+#stores,.storeCard,.storeCard .grid,.storeLookupField{overflow:visible!important}
+
+/* ===== Summary Operational: proportionate header on mobile ===== */
+@media(max-width:750px){
+  .summaryScreen{width:100%;max-width:100%;margin:10px auto 72px;padding:0 10px;min-width:0}
+  .summaryToolbar{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-areas:"heading refresh" "back back";
+    align-items:center!important;
+    gap:8px 10px!important;
+    padding:12px 13px!important;
+    border-radius:16px!important;
+    box-shadow:0 4px 0 #b4c6d4!important;
+  }
+  .summaryToolbar>div{grid-area:heading!important;grid-column:auto!important;grid-row:auto!important;min-width:0}
+  .summaryToolbar>div h1{font-size:22px!important;line-height:1.12!important;letter-spacing:-.3px}
+  .summaryToolbar>div p{font-size:11px!important;line-height:1.3!important;margin:4px 0 0!important}
+  .summaryToolbar>#summaryRefresh{grid-area:refresh;justify-self:end;min-height:34px!important;padding:7px 10px!important;font-size:11px!important;white-space:nowrap}
+  .summaryToolbar>#summaryBack{grid-area:back;justify-self:start;min-height:32px!important;padding:6px 10px!important;font-size:11px!important}
+  .summaryFilters{margin:12px 0!important;gap:9px!important}
+  .summaryFilters label{font-size:11px!important}
+  .summaryFilters select{min-height:40px!important;margin-top:4px!important;font-size:12px!important}
+  #summaryLoading{padding:20px 8px!important;font-size:13px!important}
+}
+@media(max-width:380px){
+  .summaryToolbar>div h1{font-size:20px!important}
+  .summaryToolbar{padding:10px!important}
+  .summaryToolbar>#summaryRefresh{font-size:10px!important;padding:6px 8px!important}
+}

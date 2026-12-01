@@ -4,7 +4,7 @@ let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion
 const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
 const BOOT_CACHE_KEY='callsheet_boot_cache_v5';
-const MASTER_SYNC_MS=10000;
+const MASTER_SYNC_MS=60000;
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const proper=v=>String(v||'').toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).trim();
 const plate=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -1164,6 +1164,17 @@ function applyBootstrapData(rawData,fromCache=false){
   };
   const nextSig=computeMasterSignature(nextData);
   const changed=prevSig!==nextSig;
+
+  // Sinkronisasi tanpa perubahan master tidak boleh menyentuh DOM/form.
+  // Ini mencegah dropdown, lookup, dan input yang sedang dipakai berkedip/ter-reset.
+  if(!changed){
+    DATA=nextData;
+    if(!fromCache){
+      try{sessionStorage.setItem(BOOT_CACHE_KEY,JSON.stringify({ts:Date.now(),data:DATA}))}catch(_){}
+    }
+    return;
+  }
+
   DATA=nextData;
 
   id('area').innerHTML='<option value="">Pilih Area</option>'+DATA.areas.map(x=>`<option>${esc(x)}</option>`).join('');
@@ -1216,13 +1227,13 @@ async function syncMasterRealtime(silent=true){
 }
 function startRealtimeMasterSync(){
   if(state.syncTimer)clearInterval(state.syncTimer);
+  // Sinkronisasi berkala di background. Tidak memicu reload, scroll-to-top,
+  // overlay, atau refresh UI ketika user kembali ke tab.
   state.syncTimer=setInterval(()=>{
-    if(document.visibilityState==='visible')syncMasterRealtime(true);
+    if(document.visibilityState==='visible' && !state.syncingMaster){
+      syncMasterRealtime(true);
+    }
   },MASTER_SYNC_MS);
-  window.addEventListener('focus',()=>syncMasterRealtime(true));
-  document.addEventListener('visibilitychange',()=>{
-    if(document.visibilityState==='visible')syncMasterRealtime(true);
-  });
 }
 document.addEventListener('pointerdown',e=>{
   if(!e.target.closest('.storeLookupField')&&!e.target.closest('.crewLookupField'))hideAllLookupSuggests_();

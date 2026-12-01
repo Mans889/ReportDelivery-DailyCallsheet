@@ -792,7 +792,23 @@ function applySummaryScreenLabels(){
     }
   });
 }
-function openSummaryGate(){id('summaryPin').value='';id('summaryPinError').textContent='';id('summaryPinModal').classList.remove('hidden');setTimeout(()=>id('summaryPin').focus(),50)}function closeSummaryPin(){id('summaryPinModal').classList.add('hidden')}async function verifySummaryPin(){const pin=id('summaryPin').value.trim();try{const auth=await api('dashboardAuth',{pin});if(!auth||!auth.ok||!auth.role){id('summaryPinError').textContent='Password salah atau akses ditolak.';return}DASHBOARD_ROLE=auth.role;closeSummaryPin();await openSummaryUnlocked()}catch(e){id('summaryPinError').textContent='Gagal memverifikasi akses: '+e.message}}
+function openSummaryGate(){id('summaryPin').value='';id('summaryPinError').textContent='';const btn=id('summaryPinEnter');if(btn){btn.disabled=false;btn.dataset.originalText=btn.dataset.originalText||btn.textContent;btn.textContent=btn.dataset.originalText}id('summaryPinModal').classList.remove('hidden');setTimeout(()=>id('summaryPin').focus(),50)}
+function closeSummaryPin(){id('summaryPinModal').classList.add('hidden')}
+async function verifySummaryPin(){
+  const pin=id('summaryPin').value.trim(),btn=id('summaryPinEnter');
+  if(!pin){id('summaryPinError').textContent='Masukkan password terlebih dahulu.';return}
+  if(btn){btn.disabled=true;btn.dataset.originalText=btn.dataset.originalText||btn.textContent;btn.innerHTML='<span class="inlineWait" aria-hidden="true"></span> Memeriksa...'}
+  id('summaryPinError').textContent='';
+  try{
+    const auth=await api('dashboardAuth',{pin});
+    if(!auth||!auth.ok||!auth.role){id('summaryPinError').textContent='Password salah atau akses ditolak.';return}
+    DASHBOARD_ROLE=auth.role;
+    closeSummaryPin();
+    // Tampilkan kerangka Summary lebih dulu; pemuatan data berlangsung di dalam Summary.
+    openSummaryUnlocked();
+  }catch(e){id('summaryPinError').textContent='Gagal memverifikasi akses: '+e.message}
+  finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.originalText||'Masuk Summary'}}
+}
 async function openSummaryUnlocked(){
   id('form').classList.add('hidden');
   id('progress').classList.add('hidden');
@@ -800,12 +816,13 @@ async function openSummaryUnlocked(){
   id('stepBadge').classList.add('hidden');
   applySummaryScreenLabels();
   ensureCallsheetDashboardPanel();
+  // Loader hanya berada di area Summary; halaman/form sebelumnya tidak diblokir overlay.
   id('summaryContent').classList.remove('hidden');
-  id('summaryLoading').classList.add('hidden');
-  if(!SUMMARY.length) id('summaryLoading').classList.remove('hidden');
+  id('summaryLoading').textContent='Memuat data Summary dan daftar Callsheet...';
+  id('summaryLoading').classList.remove('hidden');
   if(!DASHBOARD_ROWS.length) {
     const t=id('callsheetListTable');
-    if(t)t.innerHTML='<tbody><tr><td colspan="6">Memuat daftar Callsheet...</td></tr></tbody>';
+    if(t)t.innerHTML='<tbody><tr><td colspan="6"><span class="inlineWait" aria-hidden="true"></span> Memuat daftar Callsheet...</td></tr></tbody>';
   }
   scrollTo({top:0,behavior:'instant'});
   // Kedua sumber data dimuat bersamaan; layar tidak menunggu request pertama selesai.

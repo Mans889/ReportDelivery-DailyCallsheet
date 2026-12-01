@@ -413,7 +413,37 @@ function validate1(){
   return true;
 }
 function overtimeFromInputs(){const x=parseClockMinutes_(id('timeIn').value,false),y0=parseClockMinutes_(id('timeOut').value,true);if(x===null||y0===null)return 0;let y=y0;if(y<x)y+=1440;return Math.max(0,Math.ceil(((y-x)/60)-9.5))}
-let reasonFetchAt=0,reasonFetchPromise=null;function paintReasons(list){const sel=id('overtimeReason'),keep=sel.value,clean=[...new Set((list||[]).map(x=>String(x||'').trim()).filter(Boolean))];sel.innerHTML='<option value="">Pilih Reason Overtime</option>'+clean.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(clean.includes(keep))sel.value=keep;DATA.overtimeReasons=clean}async function refreshOvertimeReasons(force=false){const now=Date.now();if(!force&&now-reasonFetchAt<900)return;if(reasonFetchPromise)return reasonFetchPromise;reasonFetchAt=now;reasonFetchPromise=api('overtimeReasons').then(x=>{paintReasons(Array.isArray(x)?x:(x?.data||[]))}).catch(()=>{}).finally(()=>reasonFetchPromise=null);return reasonFetchPromise}function updateOvertimeReason(){const ot=overtimeFromInputs(),wrap=id('overtimeReasonWrap'),wasHidden=wrap.classList.contains('hidden');wrap.classList.toggle('hidden',ot<=0);if(ot<=0){id('overtimeReason').value='';return}if(wasHidden)refreshOvertimeReasons(true)}
+let reasonFetchAt=0,reasonFetchPromise=null;
+function renderOvertimeReasonOptions(list,preserveValue=''){
+  const sel=id('overtimeReason');
+  if(!sel)return;
+  const keep=String(preserveValue||sel.value||'').trim();
+  const clean=[...new Set((list||[]).map(x=>String(x||'').trim()).filter(Boolean))];
+  const options=['<option value="">Pilih Reason Overtime</option>',...clean.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`)];
+  // Jika master berubah ketika form sedang diisi, jangan hilangkan pilihan aktif pengguna.
+  if(keep&&!clean.includes(keep))options.push(`<option value="${esc(keep)}">${esc(keep)} (pilihan sebelumnya)</option>`);
+  sel.innerHTML=options.join('');
+  if(keep)sel.value=keep;
+  DATA.overtimeReasons=clean;
+}
+function paintReasons(list){renderOvertimeReasonOptions(list,id('overtimeReason')?.value||'')}
+async function refreshOvertimeReasons(force=false){
+  const now=Date.now();
+  if(!force&&now-reasonFetchAt<900)return reasonFetchPromise;
+  if(reasonFetchPromise)return reasonFetchPromise;
+  reasonFetchAt=now;
+  reasonFetchPromise=api('overtimeReasons')
+    .then(x=>paintReasons(Array.isArray(x)?x:(x?.data||[])))
+    .catch(()=>{})
+    .finally(()=>{reasonFetchPromise=null});
+  return reasonFetchPromise;
+}
+function updateOvertimeReason(){
+  const ot=overtimeFromInputs(),wrap=id('overtimeReasonWrap'),wasHidden=wrap.classList.contains('hidden');
+  wrap.classList.toggle('hidden',ot<=0);
+  if(ot<=0){id('overtimeReason').value='';return}
+  if(wasHidden)refreshOvertimeReasons(true);
+}
 function costRowAmount(row){
   if(!row||row.classList.contains('hidden'))return 0;
   if(row.dataset.cost==='tkbm'){
@@ -450,7 +480,7 @@ function validate2(){
     const row=id('mutationRows').querySelector('.mutationRowV2');
     if(!row||!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;
   }
-  if(overtimeFromInputs()>0&&!id('overtimeReason').value)return toast('Reason Overtime wajib dipilih.'),false;
+  if(overtimeFromInputs()>0&&!String(id('overtimeReason').value||'').trim())return toast('Reason Overtime wajib dipilih. Jika pilihan tidak muncul, buka kembali daftar Reason Overtime lalu pilih salah satu.'),false;
   return true;
 }
 function syncModeSelection(){
@@ -967,6 +997,7 @@ function applyBootstrapData(rawData,fromCache=false){
   const keepUnit=id('unit').value;
   const keepVendor=id('vendor').value;
   const keepTimeIn=id('timeIn').value;
+  const keepOvertimeReason=id('overtimeReason')?.value||'';
   const keepMutFrom=id('mutationRows')?.querySelector('.mutFrom')?.value||'';
   const keepMutTos=[...(id('mutationRows')?.querySelectorAll('.mutTo')||[])].map(x=>x.value);
   const keepMutToll=id('mutationRows')?.querySelector('.mutToll')?.value||'0';
@@ -1010,7 +1041,7 @@ function applyBootstrapData(rawData,fromCache=false){
     }
   }
 
-  id('overtimeReason').innerHTML='<option value="">Pilih Reason Overtime</option>'+DATA.overtimeReasons.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  renderOvertimeReasonOptions(DATA.overtimeReasons,keepOvertimeReason);
   if(!fromCache){
     try{sessionStorage.setItem(BOOT_CACHE_KEY,JSON.stringify({ts:Date.now(),data:DATA}))}catch(_){}
     if(changed&&id('app')&&!id('app').classList.contains('hidden')){

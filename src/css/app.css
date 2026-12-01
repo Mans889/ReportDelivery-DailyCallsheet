@@ -409,3 +409,57 @@ body:has(#summaryScreen:not(.hidden)) .progress{position:sticky;top:0;z-index:49
 @media(max-width:750px){
   #callsheetDashboardPanel .tableScroll{max-height: 66vh !important;}
 }
+
+
+/* FINAL: Daftar Callsheet - driver + crew ID satu baris dan kolom lebih rapat */
+#callsheetDashboardPanel #callsheetListTable{
+  width:100%!important; min-width:720px!important; table-layout:fixed!important;
+  border-collapse:separate!important; border-spacing:0!important;
+}
+#callsheetDashboardPanel #callsheetListTable th,
+#callsheetDashboardPanel #callsheetListTable td{
+  padding:8px 9px!important; font-size:11px!important; line-height:1.2!important;
+  vertical-align:middle!important; white-space:nowrap!important;
+}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(1),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(1){width:13%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(2),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(2){width:19%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(3),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(3){width:25%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(4),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(4){width:14%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(5),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(5){width:11%!important;text-align:center!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(6),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(6){width:18%!important;text-align:center!important}
+#callsheetDashboardPanel #callsheetListTable .driverInline{
+  display:inline-flex!important; align-items:baseline!important; justify-content:flex-start!important;
+  gap:5px!important; max-width:100%!important; white-space:nowrap!important;
+}
+#callsheetDashboardPanel #callsheetListTable .driverInline b{
+  display:inline!important; font-size:11px!important; font-weight:900!important;
+  white-space:nowrap!important;
+}
+#callsheetDashboardPanel #callsheetListTable .driverInlineSep{
+  display:inline!important; color:#8ba0b2!important; font-size:10px!important;
+}
+#callsheetDashboardPanel #callsheetListTable .driverInline small{
+  display:inline!important; color:#64748b!important; font-size:10px!important;
+  line-height:1!important; white-space:nowrap!important;
+}
+#callsheetDashboardPanel #callsheetListTable td:last-child>div{
+  justify-content:center!important; gap:5px!important; width:100%!important;
+}
+#callsheetDashboardPanel #callsheetListTable .downloadBtn,
+#callsheetDashboardPanel #callsheetListTable .pdfBtn{
+  width:62px!important; min-width:62px!important; max-width:62px!important;
+  height:27px!important; min-height:27px!important; padding:0 6px!important;
+  font-size:10px!important; border-radius:7px!important;
+}
+@media(max-width:750px){
+  #callsheetDashboardPanel .tableScroll{overflow-x:auto!important}
+  #callsheetDashboardPanel #callsheetListTable{min-width:760px!important}
+  #callsheetDashboardPanel #callsheetListTable th,
+  #callsheetDashboardPanel #callsheetListTable td{padding:8px 8px!important;font-size:11px!important}
+}

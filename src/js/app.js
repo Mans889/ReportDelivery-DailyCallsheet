@@ -200,7 +200,7 @@ function refreshArea(){
   refreshStoreLists();
 }
 function pickCrew(k){const c=areaCrews().find(x=>String(x[k]).toLowerCase()===id(k==='crewId'?'crewId':'driver').value.toLowerCase());if(c)applyCrewSelection_(c)}
-function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=String(c.schedule?.[i]??'').trim(),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
+function autoTime(c){id('timeIn').value='';if(!id('date').value||!c)return;const day=new Date(id('date').value+'T00:00:00').getDay(),i=[6,0,1,2,3,4,5][day],raw=normalizeClockText_(c.schedule?.[i]??''),m=raw.match(/(\d{1,2})[:.](\d{2})/);if(m){id('timeIn').value=m[1].padStart(2,'0')+':'+m[2];updateOvertimeReason();return}const digits=raw.replace(/\D/g,'');if(digits.length===3||digits.length===4){const x=digits.padStart(4,'0');id('timeIn').value=x.slice(0,2)+':'+x.slice(2)}updateOvertimeReason()}
 function updateKmWarning(){
   const startEl=id('kmStart'),endEl=id('kmEnd');
   if(!startEl||!endEl)return;
@@ -374,8 +374,18 @@ function refreshStoreLists(){
     if(openNameSuggest)renderStoreSuggest_(b,'name',snameEl.value);
   });
 }
+function normalizeClockText_(value){
+  return String(value==null?'':value)
+    .replace(/[０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0)})
+    .replace(/[：﹕꞉]/g,':')
+    .replace(/[.．]/g,':')
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g,'')
+    .replace(/\s+/g,'')
+    .trim();
+}
 function parseClockMinutes_(value,allow24=false){
-  const m=String(value||'').trim().match(/^(\\d{2}):(\\d{2})$/);
+  const normalized=normalizeClockText_(value);
+  const m=normalized.match(/^(\d{1,2}):(\d{2})$/);
   if(!m)return null;
   const h=Number(m[1]),min=Number(m[2]);
   if(min<0||min>59)return null;
@@ -383,7 +393,25 @@ function parseClockMinutes_(value,allow24=false){
   if(allow24&&h===24&&min===0)return 1440;
   return null;
 }
-function validate1(){if(id('mutation').checked){const row=id('mutationRows').querySelector('.mutationRowV2');if(!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;}if(!id('date').value||!id('area').value||!id('crewId').value||!id('driver').value||!id('timeIn').value||!id('timeOut').value)return toast('Lengkapi semua field wajib.'),false;if(parseClockMinutes_(id('timeIn').value,false)===null)return toast('Jam Masuk harus format 24 jam, contoh 08:00.'),false;if(parseClockMinutes_(id('timeOut').value,true)===null)return toast('Jam Pulang harus format 24 jam. Isi 00:00–23:59 atau 24:00 untuk tepat tengah malam.'),false;const a=num(id('kmStart').value),b=num(id('kmEnd').value);if(!a||!b||b<=a)return toast('KM Akhir wajib lebih besar dari KM Awal.'),false;if(!state.odo.start||!state.odo.end)return toast('Foto Odometer KM Awal dan KM Akhir wajib.'),false;return true}
+function validate1(){
+  const timeInEl=id('timeIn'),timeOutEl=id('timeOut');
+  if(!id('date').value||!id('area').value||!id('crewId').value||!id('driver').value||!timeInEl.value||!timeOutEl.value)return toast('Lengkapi semua field wajib.'),false;
+
+  // Normalisasi nilai sebelum validasi dan sebelum payload dikirim.
+  timeInEl.value=normalizeClockText_(timeInEl.value);
+  timeOutEl.value=normalizeClockText_(timeOutEl.value);
+
+  if(parseClockMinutes_(timeInEl.value,false)===null){
+    return toast('Jam Masuk tidak terbaca. Nilai terbaca: ['+String(timeInEl.value)+']. Pilih ulang Nama Driver agar jam masuk terisi kembali.'),false;
+  }
+  if(parseClockMinutes_(timeOutEl.value,true)===null){
+    return toast('Jam Pulang harus format 24 jam. Isi 00:00–23:59 atau 24:00 untuk tepat tengah malam.'),false;
+  }
+  const a=num(id('kmStart').value),b=num(id('kmEnd').value);
+  if(!a||!b||b<=a)return toast('KM Akhir wajib lebih besar dari KM Awal.'),false;
+  if(!state.odo.start||!state.odo.end)return toast('Foto Odometer KM Awal dan KM Akhir wajib.'),false;
+  return true;
+}
 function overtimeFromInputs(){const x=parseClockMinutes_(id('timeIn').value,false),y0=parseClockMinutes_(id('timeOut').value,true);if(x===null||y0===null)return 0;let y=y0;if(y<x)y+=1440;return Math.max(0,Math.ceil(((y-x)/60)-9.5))}
 let reasonFetchAt=0,reasonFetchPromise=null;function paintReasons(list){const sel=id('overtimeReason'),keep=sel.value,clean=[...new Set((list||[]).map(x=>String(x||'').trim()).filter(Boolean))];sel.innerHTML='<option value="">Pilih Reason Overtime</option>'+clean.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(clean.includes(keep))sel.value=keep;DATA.overtimeReasons=clean}async function refreshOvertimeReasons(force=false){const now=Date.now();if(!force&&now-reasonFetchAt<900)return;if(reasonFetchPromise)return reasonFetchPromise;reasonFetchAt=now;reasonFetchPromise=api('overtimeReasons').then(x=>{paintReasons(Array.isArray(x)?x:(x?.data||[]))}).catch(()=>{}).finally(()=>reasonFetchPromise=null);return reasonFetchPromise}function updateOvertimeReason(){const ot=overtimeFromInputs(),wrap=id('overtimeReasonWrap'),wasHidden=wrap.classList.contains('hidden');wrap.classList.toggle('hidden',ot<=0);if(ot<=0){id('overtimeReason').value='';return}if(wasHidden)refreshOvertimeReasons(true)}
 function costRowAmount(row){
@@ -395,31 +423,52 @@ function costRowAmount(row){
   return num(row.querySelector('.cost')?.value);
 }
 function validate2(){
-  if(overtimeFromInputs()>0&&!id('overtimeReason').value)return toast('Reason Overtime wajib dipilih.'),false;
-  const boxes=$$('.storeCard');
-  if(!boxes.length)return false;
-  for(const b of boxes){
-    if(!b.querySelector('.sid').value||!b.querySelector('.sname').value)return toast('Lengkapi data toko.'),false;
-    const boxQty=b.querySelector('.boxTkbm:not(.hidden) .boxQty');
-    if(boxQty&&!num(boxQty.value))return toast('Total Box wajib diisi dan harus lebih dari 0.'),false;
-    const manual=b.querySelector('.manualTkbm:not(.hidden) .cost'),limit=num(b._store?.tkbmLimit);
-    if(manual&&limit&&num(manual.value)>limit)return toast('Biaya TKBM melebihi limit Rp '+rp(num(manual.value)-limit)+'.'),false;
-    const parking=b.querySelector('[data-cost=parking] .cost'),parkingLimit=num(b._store?.parkingLimit);
-    if(parking&&parkingLimit&&num(parking.value)>parkingLimit)return toast('Biaya Parkir Liar melebihi limit Rp '+rp(num(parking.value)-parkingLimit)+'.'),false;
-    for(const row of b.querySelectorAll('[data-cost]')){
-      const key=row.dataset.cost,amount=costRowAmount(row);
-      if(amount>0&&!b._photos[key]){
-        const msg=key==='tkbm'
-          ?'Biaya TKBM wajib upload/take foto bukti jika nominal lebih dari 0.'
-          :row.querySelector('label').textContent+': foto wajib.';
-        return toast(msg),false;
+  const wantStores=id('choiceStore').checked;
+  const wantMutation=id('choiceMutation').checked;
+  if(!wantStores&&!wantMutation)return toast('Pilih minimal satu proses: Input Data Kiriman Toko atau Status Mutasi.'),false;
+  if(wantStores){
+    const boxes=$$('.storeCard');
+    if(!boxes.length)return toast('Tambahkan minimal satu toko.'),false;
+    for(const b of boxes){
+      if(!b.querySelector('.sid').value||!b.querySelector('.sname').value)return toast('Lengkapi data toko.'),false;
+      const boxQty=b.querySelector('.boxTkbm:not(.hidden) .boxQty');
+      if(boxQty&&!num(boxQty.value))return toast('Total Box wajib diisi dan harus lebih dari 0.'),false;
+      const manual=b.querySelector('.manualTkbm:not(.hidden) .cost'),limit=num(b._store?.tkbmLimit);
+      if(manual&&limit&&num(manual.value)>limit)return toast('Biaya TKBM melebihi limit Rp '+rp(num(manual.value)-limit)+'.'),false;
+      const parking=b.querySelector('[data-cost=parking] .cost'),parkingLimit=num(b._store?.parkingLimit);
+      if(parking&&parkingLimit&&num(parking.value)>parkingLimit)return toast('Biaya Parkir Liar melebihi limit Rp '+rp(num(parking.value)-parkingLimit)+'.'),false;
+      for(const row of b.querySelectorAll('[data-cost]')){
+        const key=row.dataset.cost,amount=costRowAmount(row);
+        if(amount>0&&!b._photos[key]){
+          const msg=key==='tkbm'?'Biaya TKBM wajib upload/take foto bukti jika nominal lebih dari 0.':row.querySelector('label').textContent+': foto wajib.';
+          return toast(msg),false;
+        }
       }
     }
   }
+  if(wantMutation){
+    const row=id('mutationRows').querySelector('.mutationRowV2');
+    if(!row||!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;
+  }
+  if(overtimeFromInputs()>0&&!id('overtimeReason').value)return toast('Reason Overtime wajib dipilih.'),false;
   return true;
 }
+function syncModeSelection(){
+  const wantStores=id('choiceStore').checked;
+  const wantMutation=id('choiceMutation').checked;
+  id('storeSection').classList.toggle('hidden',!wantStores);
+  id('mutationSection').classList.toggle('hidden',!wantMutation);
+  id('mutation').checked=wantMutation;
+  if(wantStores&&!$$('.storeCard').length){storeCard();syncRitase()}
+  if(wantMutation&&!id('mutationRows').querySelector('.mutationRowV2'))mutationMarkup();
+  if(!wantMutation){id('mutationRows').classList.add('hidden');}
+  else id('mutationRows').classList.remove('hidden');
+  $$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!wantMutation));
+}
+
 function payload(){
-  const mutEnabled=id('mutation').checked;
+  const wantStores=id('choiceStore').checked;
+  const mutEnabled=id('choiceMutation').checked;
   const mut=mutEnabled?id('mutationRows').querySelector('.mutationRowV2'):null;
   return{
     header:{
@@ -438,7 +487,7 @@ function payload(){
       kmEnd:num(id('kmEnd').value),
       odometerPhotos:{...state.odo}
     },
-    stores:$$('.storeCard').map((b,i)=>{
+    stores:wantStores?$$('.storeCard').map((b,i)=>{
       const costs={};
       b.querySelectorAll('[data-cost]').forEach(x=>{
         const boxMode=x.dataset.cost==='tkbm'&&!x.querySelector('.boxTkbm').classList.contains('hidden');
@@ -457,7 +506,7 @@ function payload(){
         costs,
         photos:{...b._photos}
       };
-    }),
+    }):[],
     mutation:{
       enabled:mutEnabled,
       from:mut?.querySelector('.mutFrom')?.value||'',
@@ -467,36 +516,9 @@ function payload(){
   };
 }
 function dateId(v){const d=new Date(v+'T00:00:00');return new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'-')}
-function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div><div class="costChips"><span class="costChip">Toll Mutasi Rp ${rp(p.mutation.toll)}</span></div></div><b>Rp ${rp(p.mutation.toll)}</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${esc(p.header.kmStart)}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${esc(p.header.kmEnd)}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div><h3>Rincian Ritase & Biaya</h3>${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
+function summary(){const p=payload(),total=p.stores.reduce((a,s)=>a+Object.values(s.costs).reduce((x,y)=>x+y,0),0),mutationHtml=p.mutation.enabled?`<h3>Detail Mutasi</h3><div class="storeReview mutationCompact"><span class="ritLabel">Mutasi</span><div><div class="line1"><b>${esc(p.mutation.jobOrder||'-')}</b></div><div class="routeText">${esc(p.mutation.from)} → ${esc((p.mutation.destinations||[]).join(' | '))}</div><div class="costChips"><span class="costChip">Toll Mutasi Rp ${rp(p.mutation.toll)}</span></div></div><b>Rp ${rp(p.mutation.toll)}</b></div>`:'';id('summary').innerHTML=`<div class="reviewHero"><div class="reviewStat"><small>Ritase</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Toko</small><b>${p.stores.length}</b></div><div class="reviewStat"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div><div class="reviewStat"><small>Total Biaya</small><b>Rp ${rp(total)}</b></div></div><div class="summaryStack"><div class="summaryDetail summaryDate"><small>Tanggal Pengiriman</small><b>${esc(dateId(p.header.date))}</b></div><div class="summaryPair"><div class="summaryDetail"><small>Area</small><b>${esc(p.header.area)}</b></div><div class="summaryDetail"><small>Nomor Polisi</small><b>${esc(p.header.plate)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Crew ID</small><b>${esc(p.header.crewId)}</b></div><div class="summaryDetail"><small>Nama Driver</small><b>${esc(p.header.driver)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Nama Helper</small><b>${esc(p.header.helper||'-')}</b></div><div class="summaryDetail"><small>Vendor</small><b>${esc(p.header.vendor)}</b></div></div><div class="summaryPair"><div class="summaryDetail"><small>Jam Masuk</small><b>${esc(p.header.timeIn)}</b></div><div class="summaryDetail"><small>Jam Pulang</small><b>${esc(p.header.timeOut)}</b></div></div><div class="summaryDetail"><small>Tipe Unit</small><b>${esc(p.header.unit)}</b></div><div class="summaryPair"><div class="summaryDetail"><small>KM Awal</small><b>${esc(p.header.kmStart)}</b></div><div class="summaryDetail"><small>KM Akhir</small><b>${esc(p.header.kmEnd)}</b></div></div><div class="summaryDetail"><small>Total KM</small><b>${p.header.kmEnd-p.header.kmStart}</b></div></div>${p.stores.length?'<h3>Rincian Ritase & Biaya</h3>':''}${p.stores.map((s,i)=>`<div class="storeReview"><span class="ritLabel">Rit ${s.ritase}</span><div><div class="line1"><span>${esc(s.id)} · ${esc(s.name)}</span></div><div class="costChips"><span class="costChip">TKBM Rp ${rp(s.costs.tkbm)}</span><span class="costChip">Parkir Rp ${rp(s.costs.parking)}</span><span class="costChip">Giro Rp ${rp(s.costs.giro)}</span><span class="costChip">Keamanan Rp ${rp(s.costs.security)}</span><span class="costChip">Tol Rp ${rp(s.costs.toll)}</span><span class="costChip">Lain Rp ${rp(s.costs.other)}</span></div></div><b>Rp ${rp(Object.values(s.costs).reduce((a,b)=>a+b,0))}</b></div>`).join('')}${mutationHtml}`}
 function downloadUrl(u){const m=String(u).match(/[-\w]{25,}/);return m?`https://drive.google.com/uc?export=download&id=${m[0]}`:u}
-async function poll(job){
-  const statusEl=id('pdfStatus');
-  for(let i=0;i<180;i++){
-    await new Promise(r=>setTimeout(r,5000));
-    let x;
-    try{x=await api('status',{jobId:job})}
-    catch(err){statusEl.textContent='Menghubungi antrean PDF...';continue}
-    if(x.status==='DONE'){
-      if(x.pdfUrl){
-        statusEl.innerHTML=`<a class="pdfBtn downloadBtn pdfReadyBtn" href="${esc(downloadUrl(x.pdfUrl))}">⬇ Download PDF</a>`;
-        return;
-      }
-      statusEl.textContent='PDF selesai dibuat, sedang mengambil tautan...';
-      continue;
-    }
-    if(String(x.status).startsWith('ERROR')){
-      const detail=x.message||String(x.status).replace(/^ERROR:\\s*/,'');
-      statusEl.textContent='PDF gagal: '+detail;
-      return;
-    }
-    if(x.status==='NOT_FOUND'){
-      statusEl.textContent='Menunggu worker Queue mengambil pekerjaan...';
-      continue;
-    }
-    statusEl.textContent=x.status==='PROCESSING'?'PDF sedang dibuat...':'PDF menunggu antrean...';
-  }
-  statusEl.textContent='PDF masih diproses. Periksa Queue atau jalankan BULK_CREATE_PDF_MISSING dari Apps Script.';
-}
+async function poll(job){for(let i=0;i<48;i++){await new Promise(r=>setTimeout(r,5000));const x=await api('status',{jobId:job});if(x.status==='DONE'){id('pdfStatus').innerHTML=`<a class="pdfBtn downloadBtn pdfReadyBtn" href="${esc(downloadUrl(x.pdfUrl))}">⬇ Download PDF</a>`;return}if(String(x.status).startsWith('ERROR')){id('pdfStatus').textContent='PDF gagal diproses. Silakan coba lagi.';return}}id('pdfStatus').textContent='PDF masih diproses. Silakan refresh beberapa saat lagi.'}
 function summaryDateKey(v){if(!v)return'';if(Object.prototype.toString.call(v)==='[object Date]'&&!isNaN(v)){return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0')}const s=String(v).trim();let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=s.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function formatSummaryDateLabel(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:iso}
 function weekFromIsoDate(iso){
@@ -918,6 +940,7 @@ document.addEventListener('pointerdown',e=>{
   if(!e.target.closest('.storeLookupField')&&!e.target.closest('.crewLookupField'))hideAllLookupSuggests_();
 });
 setupCrewRealtimeLookup();
+id('choiceStore').onchange=syncModeSelection;id('choiceMutation').onchange=syncModeSelection;
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
 id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').placeholder='HH:MM (00:00–24:00)';id('timeOut').setAttribute('inputmode','numeric');id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');updateKmWarning()});id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));

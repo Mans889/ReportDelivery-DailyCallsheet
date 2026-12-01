@@ -1008,16 +1008,22 @@ function renderSummary(){
   });
 
   const sortedAreas=Object.values(area)
-    .map(item=>({
-      area:item.area,
-      unitCount:item.tr.size,
-      totalUnit:Number(SUMMARY_AREA_TOTALS[item.area]||0),
-      ot:item.ot,
-      storeCount:item.st.size,
-      mutCount:item.mu.size,
-      rp:item.rp
-    }))
-    .sort((a,b)=>b.unitCount-a.unitCount||b.rp-a.rp||a.area.localeCompare(b.area,'id'));
+    .map(item=>{
+      // Total Unit adalah kapasitas armada per hari. Saat rentang tanggal
+      // mencakup beberapa hari, target unit diakumulasikan per hari.
+      const days=new Set(areaBaseRows.filter(x=>norm(x.area)===norm(item.area)).map(x=>summaryDateKey(x.date)).filter(Boolean)).size||1;
+      return {
+        area:item.area,
+        unitCount:item.tr.size,
+        totalUnit:Number(SUMMARY_AREA_TOTALS[item.area]||0)*days,
+        ot:item.ot,
+        storeCount:item.st.size,
+        mutCount:item.mu.size,
+        rp:item.rp
+      };
+    })
+    // Prioritas area dengan reimbursement tertinggi.
+    .sort((a,b)=>b.rp-a.rp||b.unitCount-a.unitCount||a.area.localeCompare(b.area,'id'));
 
   id('areaSummaryTable').innerHTML='<thead><tr><th>Area</th><th>Total Unit</th><th>Unit</th><th>Overtime</th><th>Toko</th><th>Mutasi</th><th>Reimbursement</th></tr></thead><tbody>'+sortedAreas.map(k=>{
     const isComplete=k.totalUnit>0&&k.unitCount>=k.totalUnit;
@@ -1025,80 +1031,58 @@ function renderSummary(){
     return `<tr><td>${esc(k.area)}</td><td>${k.totalUnit}</td><td><span style="color:${unitColor};font-weight:700;">${k.unitCount}</span></td><td>${k.ot}</td><td>${k.storeCount}</td><td>${k.mutCount}</td><td>Rp ${rp(k.rp)}</td></tr>`;
   }).join('')+'</tbody>';
 
-  // Tabel Un-Report Driver! berdasarkan MASTER-DATA
+  // Un-Report dihitung per tanggal, bukan berdasarkan gabungan semua tanggal.
+  // Dengan begitu driver yang report pada tanggal A tetap bisa tercatat belum
+  // report pada tanggal B. Filter Semua Tanggal menampilkan seluruh pasangan
+  // tanggal + driver yang belum report (bukan hanya driver yang tidak pernah report).
   const unreportTable=ensureUnreportPanel();
   if(unreportTable){
     const reportScopeRows=SUMMARY.filter(x=>
       (!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))
       &&(!selArea||norm(x.area)===norm(selArea))
-      &&(!selDate||!summaryDateKey(x.date)||summaryDateKey(x.date)===selDate)
+      &&(!selDate||summaryDateKey(x.date)===selDate)
     );
-
-    const todayIso=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
-    const activeDates=selDate
-      ?[selDate]
-      :([...new Set(reportScopeRows.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse().slice(0,1));
-    const targetDateIso=activeDates[0]||todayIso;
-    const matchedWeekRow=reportScopeRows.find(x=>summaryDateKey(x.date)===targetDateIso&&x.week)||reportScopeRows.find(x=>x.week);
-    const targetWeek=selWeek||(matchedWeekRow?String(matchedWeekRow.week).trim():weekFromIsoDate(targetDateIso));
-    const targetDateLabel=formatSummaryDateLabel(targetDateIso);
-
-    const reportedSet=new Set();
-    reportScopeRows.forEach(x=>{
-      const ar=norm(x.area);
-      const drv=normKey(x.driver);
-      const cid=normKey(x.crewId);
-      if(drv&&drv!=='-'){
-        reportedSet.add(ar+'|drv|'+drv);
-        reportedSet.add('all|drv|'+drv);
-      }
-      if(cid){
-        reportedSet.add(ar+'|cid|'+cid);
-        reportedSet.add('all|cid|'+cid);
-      }
-    });
-
     const masterList=SUMMARY_MASTER_CREWS.length?SUMMARY_MASTER_CREWS:(DATA.crews||[]).map(c=>({
       area:String(c.appArea||c.area||'').trim(),
       crewId:String(c.crewId||'').trim(),
       driver:String(c.driver||'').trim()
     }));
-
-    const seenMasterDriver=new Set();
+    const activeDates=selDate?[selDate]:[...new Set(reportScopeRows.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse();
+    const datesToCheck=activeDates.length?activeDates:[new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})];
     const unreportRows=[];
-    masterList.forEach(m=>{
-      const areaName=String(m.area||'').trim();
-      const driverName=String(m.driver||'').trim();
-      const crewCode=String(m.crewId||'').trim();
-      if(!areaName||!driverName)return;
-      if(selArea&&norm(areaName)!==norm(selArea))return;
-      if(selDriver&&normKey(driverName)!==normKey(selDriver))return;
-
-      const dedupKey=norm(areaName)+'|'+normKey(driverName);
-      if(seenMasterDriver.has(dedupKey))return;
-      seenMasterDriver.add(dedupKey);
-
-      const isReported=
-        reportedSet.has(norm(areaName)+'|drv|'+normKey(driverName))
-        ||reportedSet.has('all|drv|'+normKey(driverName))
-        ||(crewCode&&(reportedSet.has(norm(areaName)+'|cid|'+normKey(crewCode))||reportedSet.has('all|cid|'+normKey(crewCode))));
-
-      if(!isReported){
-        unreportRows.push({
-          week:targetWeek||'-',
-          date:targetDateLabel||'-',
-          area:areaName,
-          driver:driverName,
-          reason:'Belum Report!'
-        });
-      }
+    datesToCheck.forEach(dateIso=>{
+      const dateRows=reportScopeRows.filter(x=>summaryDateKey(x.date)===dateIso);
+      const reportedSet=new Set();
+      dateRows.forEach(x=>{
+        const ar=norm(x.area),drv=normKey(x.driver),cid=normKey(x.crewId);
+        if(drv&&drv!=='-')reportedSet.add(ar+'|drv|'+drv);
+        if(cid)reportedSet.add(ar+'|cid|'+cid);
+      });
+      const weekRow=dateRows.find(x=>x.week)||reportScopeRows.find(x=>x.week);
+      const targetWeek=selWeek||(weekRow?String(weekRow.week).trim():weekFromIsoDate(dateIso));
+      const seenMasterDriver=new Set();
+      masterList.forEach(m=>{
+        const areaName=String(m.area||'').trim();
+        const driverName=String(m.driver||'').trim();
+        const crewCode=String(m.crewId||'').trim();
+        if(!areaName||!driverName)return;
+        if(selArea&&norm(areaName)!==norm(selArea))return;
+        if(selDriver&&normKey(driverName)!==normKey(selDriver))return;
+        const dedupKey=norm(areaName)+'|'+normKey(driverName);
+        if(seenMasterDriver.has(dedupKey))return;
+        seenMasterDriver.add(dedupKey);
+        const isReported=reportedSet.has(norm(areaName)+'|drv|'+normKey(driverName))
+          ||(crewCode&&reportedSet.has(norm(areaName)+'|cid|'+normKey(crewCode)));
+        if(!isReported)unreportRows.push({week:targetWeek||'-',date:formatSummaryDateLabel(dateIso)||'-',dateIso,area:areaName,driver:driverName,reason:'Belum Report!'});
+      });
     });
-
-    unreportRows.sort((a,b)=>a.area.localeCompare(b.area,'id')||a.driver.localeCompare(b.driver,'id'));
+    unreportRows.sort((a,b)=>{
+      const da=a.dateIso||'',db=b.dateIso||'';
+      return db.localeCompare(da)||a.area.localeCompare(b.area,'id')||a.driver.localeCompare(b.driver,'id');
+    });
     DASHBOARD_UNREPORT_ROWS=unreportRows.slice();
     const badge=id('unreportCountBadge');
-    if(badge)badge.textContent=`${unreportRows.length} Driver`;
-
+    if(badge)badge.textContent=`${unreportRows.length} Data`;
     unreportTable.innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Nama Driver</th><th>Reason</th></tr></thead><tbody>'
       +(unreportRows.length
         ?unreportRows.map(u=>`<tr><td>${esc(u.week)}</td><td>${esc(u.date)}</td><td>${esc(u.area)}</td><td>${esc(u.driver)}</td><td><span style="color:#dc2626;font-weight:800;">${esc(u.reason)}</span></td></tr>`).join('')

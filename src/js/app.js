@@ -869,10 +869,10 @@ function renderDashboardCallsheetRows(){
 }
 async function deleteDashboardCallsheet(key){
   const item=DASHBOARD_ROWS.find(x=>x.id===key);if(!item)return;
-  const ok=confirm(`Hapus data Callsheet ini dari Google Sheets?\n\n${item.driver} · ${item.area} · ${item.date}\n\nTindakan ini menghapus baris data terkait dan tidak dapat dibatalkan. File bukti/PDF di Google Drive tidak ikut dihapus.`);
+  const ok=confirm(`Hapus seluruh data Callsheet driver ini pada tanggal tersebut dari Google Sheets?\n\n${item.driver} · ${item.area} · ${item.date}\n\nSemua kelompok baris toko/Job Order yang tergabung pada nama ini akan dihapus. File bukti/PDF di Google Drive tidak ikut dihapus.`);
   if(!ok)return;
   try{
-    const res=await api('dashboardDelete',{pin:'994081',id:item.id,fingerprint:item.fingerprint});
+    const res=await api('dashboardDelete',{pin:'994081',id:item.id,fingerprint:item.fingerprint,segments:item.segments});
     if(!res||!res.ok)throw new Error(res&&res.message||'Penghapusan gagal.');
     toast('Data Callsheet berhasil dihapus dari Sheet.');
     await refreshDashboardAll();

@@ -546,3 +546,38 @@ body:has(#summaryScreen:not(.hidden)) .progress{position:sticky;top:0;z-index:49
   box-shadow:0 1px 0 rgba(255,255,255,.16);
 }
 #summaryContent .dashboardTabPane .summaryPanel table{border-collapse:separate!important;border-spacing:0!important}
+
+
+/* FIX FINAL: kolom driver aman untuk nama panjang + Crew ID, tanpa tabrakan */
+#callsheetDashboardPanel #callsheetListTable{table-layout:fixed!important;width:100%!important;min-width:820px!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(3),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(3){width:30%!important;max-width:30%!important}
+#callsheetDashboardPanel #callsheetListTable .driverInline{
+  display:flex!important;align-items:baseline!important;justify-content:flex-start!important;
+  gap:6px!important;min-width:0!important;width:100%!important;max-width:100%!important;
+  overflow:hidden!important;white-space:nowrap!important;
+}
+#callsheetDashboardPanel #callsheetListTable .driverInline b{
+  display:block!important;flex:0 1 auto!important;min-width:0!important;max-width:calc(100% - 82px)!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:13px!important;line-height:1.2!important;
+}
+#callsheetDashboardPanel #callsheetListTable .driverInlineSep{flex:0 0 auto!important;white-space:pre!important}
+#callsheetDashboardPanel #callsheetListTable .driverInline small{
+  display:block!important;flex:0 0 auto!important;white-space:nowrap!important;
+  font-size:11px!important;line-height:1.2!important;
+}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(1),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(1){width:13%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(2),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(2){width:18%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(4),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(4){width:14%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(5),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(5){width:11%!important}
+#callsheetDashboardPanel #callsheetListTable th:nth-child(6),
+#callsheetDashboardPanel #callsheetListTable td:nth-child(6){width:14%!important}
+@media(max-width:750px){
+  #callsheetDashboardPanel #callsheetListTable{min-width:850px!important}
+  #callsheetDashboardPanel #callsheetListTable .driverInline b{font-size:12px!important}
+}

@@ -76,18 +76,76 @@
   box-shadow: none !important;
 }
 
-/* Pilihan proses pada Slide 2 */
-.modeChoiceGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 18px}
-.modeChoice{position:relative;display:flex;align-items:center;gap:12px;min-height:100px;padding:16px;border:1.5px solid #b7cad9;border-radius:18px;background:linear-gradient(145deg,#fff,#edf5fa);box-shadow:0 5px 0 #b4c6d4,0 12px 24px #0b29431a;cursor:pointer;transition:.18s ease}
-.modeChoice input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
-.modeIcon{display:grid;place-items:center;flex:0 0 46px;width:46px;height:46px;border-radius:14px;background:#e4f2fb;font-size:24px}
-.modeChoiceText{display:grid;gap:5px;min-width:0}
-.modeChoiceText b{font-size:14px;color:#102f53;line-height:1.2}
-.modeChoiceText small{font-size:11px;color:#63788c;line-height:1.35}
-.modeTick{display:grid;place-items:center;position:absolute;right:12px;top:12px;width:22px;height:22px;border-radius:50%;background:#dce6ee;color:transparent;font-size:13px;font-weight:900}
-.modeChoice:has(input:checked){border-color:#1686f5;background:linear-gradient(145deg,#eff8ff,#dceeff);box-shadow:0 5px 0 #82b5e2,0 12px 24px #1686f51c}
-.modeChoice:has(input:checked) .modeTick{background:#1677df;color:#fff}
-.modeSection{margin:16px 0;padding:14px;border:1px solid #c3d2dd;border-radius:18px;background:#ffffffa8}
-.modeSectionTitle h2{margin:0;color:#102f53;font-size:18px}
-.modeSectionTitle p{margin:4px 0 13px;color:#63788c;font-size:12px}
-@media(max-width:560px){.modeChoiceGrid{grid-template-columns:1fr}.modeChoice{min-height:82px}.modeSection{padding:11px}}
+
+/* ===== Dashboard Callsheet: compact density ===== */
+#callsheetDashboardPanel.summaryPanel{
+  padding:10px 12px!important;
+  margin-top:10px!important;
+  border-radius:13px!important;
+  box-shadow:0 3px 0 #b4c6d4!important;
+}
+#callsheetDashboardPanel h2{
+  font-size:15px!important;
+  line-height:1.2!important;
+  margin:0 0 2px!important;
+}
+#callsheetDashboardPanel #callsheetAccessLabel{
+  font-size:10px!important;
+  line-height:1.2!important;
+}
+#callsheetDashboardPanel>div:first-child{gap:7px!important}
+#callsheetDashboardPanel button{
+  min-height:27px!important;
+  height:27px!important;
+  padding:4px 8px!important;
+  border-radius:8px!important;
+  font-size:10px!important;
+  line-height:1!important;
+  box-shadow:0 2px 0 rgba(40,65,85,.22)!important;
+}
+#callsheetBulkStatus{font-size:10px!important;margin:5px 0!important}
+#callsheetDashboardPanel .tableScroll{border-radius:8px}
+#callsheetListTable{
+  min-width:0!important;
+  width:100%!important;
+  font-size:11px!important;
+  table-layout:auto;
+}
+#callsheetListTable th{
+  padding:6px 7px!important;
+  font-size:10px!important;
+  line-height:1.15!important;
+  white-space:nowrap!important;
+}
+#callsheetListTable td{
+  padding:6px 7px!important;
+  font-size:11px!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+}
+#callsheetListTable td b{font-size:11px!important}
+#callsheetListTable td small{font-size:9px!important;line-height:1.1!important}
+#callsheetListTable .downloadBtn{
+  min-height:25px!important;
+  height:25px!important;
+  padding:4px 8px!important;
+  border-radius:7px!important;
+  font-size:10px!important;
+  line-height:1!important;
+  box-shadow:0 2px 0 rgba(0,60,110,.25)!important;
+}
+#callsheetListTable td:last-child>div{gap:4px!important}
+#callsheetListTable [data-delete-call]{
+  width:25px!important;height:25px!important;min-height:25px!important;
+  padding:0!important;font-size:14px!important;border-radius:6px!important;
+  box-shadow:none!important;
+}
+#callsheetListTable th:last-child,#callsheetListTable td:last-child{text-align:right!important}
+@media(max-width:750px){
+  #callsheetDashboardPanel.summaryPanel{padding:8px!important;margin-top:8px!important}
+  #callsheetListTable{font-size:10px!important}
+  #callsheetListTable th{padding:6px 5px!important;font-size:9px!important}
+  #callsheetListTable td{padding:6px 5px!important;font-size:10px!important}
+  #callsheetListTable .downloadBtn{min-height:23px!important;height:23px!important;padding:3px 6px!important;font-size:9px!important}
+  #callsheetListTable td b{font-size:10px!important}
+}

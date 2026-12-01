@@ -265,3 +265,50 @@
   .summaryToolbar{padding:10px!important}
   .summaryToolbar>#summaryRefresh{font-size:10px!important;padding:6px 8px!important}
 }
+
+
+/* ===== Summary mobile readability: larger content, no wrapping, swipe tables ===== */
+#summaryScreen{max-width:1440px;width:calc(100% - 28px);margin:18px auto 80px}
+#summaryScreen .summaryToolbar>div h1{font-size:30px;line-height:1.15;white-space:nowrap}
+#summaryScreen .summaryToolbar>div p{font-size:14px;line-height:1.4}
+#summaryScreen .summaryFilters{gap:14px}
+#summaryScreen .summaryFilters label{font-size:14px}
+#summaryScreen .summaryFilters select{font-size:15px;min-height:46px}
+#summaryContent .summaryPanel{padding:15px!important}
+#summaryContent .summaryPanel h2{font-size:16px!important;white-space:nowrap}
+#summaryContent .tableScroll{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+#summaryContent table{width:max-content!important;min-width:1000px!important;table-layout:auto!important;border-collapse:collapse;font-size:13px!important}
+#summaryContent table th,#summaryContent table td{font-size:13px!important;line-height:1.35!important;padding:10px 12px!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;vertical-align:middle}
+#summaryContent table th{position:sticky;top:0;z-index:2}
+#summaryContent .kpi{padding:13px!important}
+#summaryContent .kpi small{font-size:11px!important;white-space:nowrap}
+#summaryContent .kpi b{font-size:20px!important;white-space:nowrap;overflow-wrap:normal!important}
+#summaryLoading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:72px;padding:20px!important;font-size:15px!important;color:#24435d}
+#summaryLoading.hidden{display:none!important}
+.inlineWait{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;animation:summarySpin .7s linear infinite}
+@keyframes summarySpin{to{transform:rotate(360deg)}}
+#summaryPinEnter:disabled{opacity:.75;cursor:wait}
+@media(max-width:750px){
+  #summaryScreen{width:calc(100% - 20px);max-width:none;margin:12px auto 76px;padding:0;overflow:visible}
+  #summaryScreen .summaryToolbar{display:grid!important;grid-template-columns:auto minmax(max-content,1fr) auto!important;grid-template-areas:"back heading refresh"!important;align-items:center!important;gap:10px!important;padding:16px!important}
+  #summaryScreen .summaryToolbar>div{grid-area:heading!important;min-width:0}
+  #summaryScreen .summaryToolbar>div h1{font-size:26px!important;white-space:nowrap!important;letter-spacing:-.4px}
+  #summaryScreen .summaryToolbar>div p{font-size:13px!important;white-space:normal;max-width:100%}
+  #summaryScreen .summaryToolbar>#summaryBack{grid-area:back!important;white-space:nowrap!important;min-height:40px!important;padding:8px 11px!important;font-size:12px!important}
+  #summaryScreen .summaryToolbar>#summaryRefresh{grid-area:refresh!important;white-space:nowrap!important;min-height:40px!important;padding:8px 11px!important;font-size:12px!important}
+  #summaryScreen .summaryFilters{grid-template-columns:1fr!important;gap:12px!important;margin:16px 0!important}
+  #summaryScreen .summaryFilters label{font-size:14px!important}
+  #summaryScreen .summaryFilters select{font-size:15px!important;min-height:48px!important}
+  #summaryContent .summaryPanel{padding:12px!important;margin-bottom:12px!important}
+  #summaryContent .summaryPanel h2{font-size:16px!important}
+  #summaryContent table{min-width:1050px!important}
+  #summaryContent table th,#summaryContent table td{font-size:13px!important;padding:11px 13px!important;white-space:nowrap!important}
+  #summaryContent .kpi{padding:12px!important}
+  #summaryContent .kpi small{font-size:11px!important}
+  #summaryContent .kpi b{font-size:19px!important}
+}
+@media(max-width:390px){
+  #summaryScreen .summaryToolbar{grid-template-columns:auto minmax(max-content,1fr) auto!important;gap:6px!important;padding:11px!important}
+  #summaryScreen .summaryToolbar>div h1{font-size:23px!important}
+  #summaryScreen .summaryToolbar>#summaryBack,#summaryScreen .summaryToolbar>#summaryRefresh{font-size:11px!important;padding:7px 8px!important}
+}

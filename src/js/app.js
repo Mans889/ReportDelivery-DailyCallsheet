@@ -255,9 +255,13 @@ function resetStorePricing_(b){
   }
   const parkingRow=b.querySelector('[data-cost=parking]');
   if(parkingRow){
+    const parkingInput=parkingRow.querySelector('.cost');
+    if(parkingInput){parkingInput.readOnly=false;parkingInput.value='0'}
     const parkingText=parkingRow.querySelector('.parkingLimitText');
     if(parkingText){parkingText.textContent='';parkingText.classList.remove('limitExceeded')}
   }
+  const otherInput=b.querySelector('[data-cost=other] .cost');
+  if(otherInput){otherInput.readOnly=false;otherInput.value='0'}
 }
 function renderStoreSuggest_(b,sourceKey,queryText){
   const listEl=b.querySelector(`.storeSuggestList[data-for="${sourceKey}"]`);
@@ -343,11 +347,32 @@ function wireStore(b){
 function applyStorePricing(b,s){
   b._store=s;
   const row=b.querySelector('[data-cost=tkbm]'),box=row.querySelector('.boxTkbm'),manual=row.querySelector('.manualTkbm'),cost=row.querySelector('.cost'),boxValue=row.querySelector('.boxTkbmValue'),limitText=row.querySelector('.tkbmLimitText'),isBox=String(s.uom||'').trim().toLowerCase()==='box'&&num(s.standardPricePerBox)>0,limit=num(s.tkbmLimit);
-  if(isBox){manual.classList.add('hidden');box.classList.remove('hidden');const qty=row.querySelector('.boxQty'),rate=num(s.standardPricePerBox);row.querySelector('.boxRate').textContent='Tarif Rp '+rp(rate)+' / box';qty.value='';boxValue.value='0';qty.oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');boxValue.value=rp(num(e.target.value)*rate)}}
-  else{box.classList.add('hidden');manual.classList.remove('hidden');cost.readOnly=false;cost.value='0';limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';limitText.classList.remove('limitExceeded');cost.oninput=e=>{e.target.value=rp(e.target.value);const excess=num(e.target.value)-limit;if(limit&&excess>0){limitText.textContent='Melebihi limit Rp '+rp(excess)+' (Limit Rp '+rp(limit)+')';limitText.classList.add('limitExceeded')}else{limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';limitText.classList.remove('limitExceeded')}}}
+  if(isBox){
+    // UOM BOX tetap dihitung dari jumlah box x tarif master; jangan dikunci oleh limit TKBM.
+    manual.classList.add('hidden');box.classList.remove('hidden');
+    const qty=row.querySelector('.boxQty'),rate=num(s.standardPricePerBox);
+    row.querySelector('.boxRate').textContent='Tarif Rp '+rp(rate)+' / box';
+    qty.value='';boxValue.value='0';
+    qty.oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');boxValue.value=rp(num(e.target.value)*rate)};
+  } else {
+    box.classList.add('hidden');manual.classList.remove('hidden');cost.value='0';
+    const tkbmZeroLocked=s.tkbmLimitSet===true&&limit===0;
+    cost.readOnly=tkbmZeroLocked;
+    if(tkbmZeroLocked){cost.value='0';limitText.textContent='Tidak dapat direimburse (Rp 0)';limitText.classList.remove('limitExceeded')}
+    else{limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';limitText.classList.remove('limitExceeded')}
+    cost.oninput=e=>{if(tkbmZeroLocked){e.target.value='0';return}e.target.value=rp(e.target.value);const excess=num(e.target.value)-limit;if(limit>0&&excess>0){limitText.textContent='Melebihi limit Rp '+rp(excess)+' (Limit Rp '+rp(limit)+')';limitText.classList.add('limitExceeded')}else{limitText.textContent=limit>0?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';limitText.classList.remove('limitExceeded')}};
+  }
   const parkingRow=b.querySelector('[data-cost=parking]'),parkingInput=parkingRow.querySelector('.cost'),parkingText=parkingRow.querySelector('.parkingLimitText'),parkingLimit=num(s.parkingLimit);
-  parkingText.textContent=parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';parkingText.classList.remove('limitExceeded');
-  parkingInput.oninput=e=>{e.target.value=rp(e.target.value);const excess=num(e.target.value)-parkingLimit;if(parkingLimit&&excess>0){parkingText.textContent='Melebihi limit Rp '+rp(excess)+' (Limit Parkir Liar Rp '+rp(parkingLimit)+')';parkingText.classList.add('limitExceeded')}else{parkingText.textContent=parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';parkingText.classList.remove('limitExceeded')}};
+  const parkingZeroLocked=s.parkingLimitSet===true&&parkingLimit===0;
+  parkingInput.value='0';parkingInput.readOnly=parkingZeroLocked;
+  parkingText.textContent=parkingZeroLocked?'Tidak dapat direimburse (Rp 0)':(parkingLimit?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia');parkingText.classList.remove('limitExceeded');
+  parkingInput.oninput=e=>{if(parkingZeroLocked){e.target.value='0';return}e.target.value=rp(e.target.value);const excess=num(e.target.value)-parkingLimit;if(parkingLimit>0&&excess>0){parkingText.textContent='Melebihi limit Rp '+rp(excess)+' (Limit Parkir Liar Rp '+rp(parkingLimit)+')';parkingText.classList.add('limitExceeded')}else{parkingText.textContent=parkingLimit>0?'Limit Parkir Liar: Rp '+rp(parkingLimit):'Limit Parkir Liar belum tersedia';parkingText.classList.remove('limitExceeded')}};
+  const otherInput=b.querySelector('[data-cost=other] .cost'),otherLimit=num(s.otherLimit);
+  const otherZeroLocked=s.otherLimitSet===true&&otherLimit===0;
+  otherInput.value='0';otherInput.readOnly=otherZeroLocked;
+  if(otherZeroLocked)otherInput.title='Tidak dapat direimburse karena nilai MASTER-TOKO Rp 0';
+  else otherInput.title='';
+  otherInput.oninput=e=>{if(otherZeroLocked)e.target.value='0';else e.target.value=rp(e.target.value)};
 }
 function refreshStoreLists(){
   const stores=areaStores();
@@ -365,6 +390,13 @@ function refreshStoreLists(){
       const parkingText=b.querySelector('[data-cost=parking] .parkingLimitText');
       const limit=num(matched.tkbmLimit);
       const parkingLimit=num(matched.parkingLimit);
+      const isBox=String(matched.uom||'').trim().toLowerCase()==='box'&&num(matched.standardPricePerBox)>0;
+      const tkbmInput=b.querySelector('[data-cost=tkbm] .manualTkbm .cost');
+      if(tkbmInput){const lockZero=!isBox&&matched.tkbmLimitSet===true&&limit===0;tkbmInput.readOnly=lockZero;if(lockZero)tkbmInput.value='0'}
+      const parkingInput=b.querySelector('[data-cost=parking] .cost');
+      if(parkingInput){const lockZero=matched.parkingLimitSet===true&&parkingLimit===0;parkingInput.readOnly=lockZero;if(lockZero)parkingInput.value='0'}
+      const otherInput=b.querySelector('[data-cost=other] .cost');
+      if(otherInput){const lockZero=matched.otherLimitSet===true&&num(matched.otherLimit)===0;otherInput.readOnly=lockZero;if(lockZero)otherInput.value='0'}
       if(limitText&&!limitText.classList.contains('limitExceeded')){
         limitText.textContent=limit?'Limit TKBM: Rp '+rp(limit):'Limit TKBM belum tersedia';
       }
@@ -558,6 +590,10 @@ function payload(){
         pricePerBox:num(s.standardPricePerBox),
         tkbmLimit:num(s.tkbmLimit),
         parkingLimit:num(s.parkingLimit),
+        otherLimit:num(s.otherLimit),
+        tkbmLimitSet:s.tkbmLimitSet===true,
+        parkingLimitSet:s.parkingLimitSet===true,
+        otherLimitSet:s.otherLimitSet===true,
         totalBox:num(b.querySelector('.boxQty')?.value),
         costs,
         photos:{...b._photos}

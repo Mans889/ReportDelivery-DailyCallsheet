@@ -1,6 +1,6 @@
 import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={},SUMMARY_MASTER_CREWS=[];
+let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={},SUMMARY_MASTER_CREWS=[],DASHBOARD_ROLE='',DASHBOARD_ROWS=[];
 const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
 const BOOT_CACHE_KEY='callsheet_boot_cache_v5';
@@ -629,8 +629,67 @@ function applySummaryScreenLabels(){
     }
   });
 }
-function openSummaryGate(){id('summaryPin').value='';id('summaryPinError').textContent='';id('summaryPinModal').classList.remove('hidden');setTimeout(()=>id('summaryPin').focus(),50)}function closeSummaryPin(){id('summaryPinModal').classList.add('hidden')}function verifySummaryPin(){if(id('summaryPin').value!=='321123'){id('summaryPinError').textContent='Password salah.';return}closeSummaryPin();openSummaryUnlocked()}
-async function openSummaryUnlocked(){id('form').classList.add('hidden');id('progress').classList.add('hidden');id('summaryScreen').classList.remove('hidden');id('stepBadge').classList.add('hidden');applySummaryScreenLabels();await loadSummary();scrollTo({top:0,behavior:'smooth'})}function closeSummary(){id('summaryScreen').classList.add('hidden');id('form').classList.remove('hidden');id('progress').classList.remove('hidden');id('stepBadge').classList.remove('hidden');scrollTo({top:0})}
+function openSummaryGate(){id('summaryPin').value='';id('summaryPinError').textContent='';id('summaryPinModal').classList.remove('hidden');setTimeout(()=>id('summaryPin').focus(),50)}function closeSummaryPin(){id('summaryPinModal').classList.add('hidden')}async function verifySummaryPin(){const pin=id('summaryPin').value.trim();try{const auth=await api('dashboardAuth',{pin});if(!auth||!auth.ok||!auth.role){id('summaryPinError').textContent='Password salah atau akses ditolak.';return}DASHBOARD_ROLE=auth.role;closeSummaryPin();await openSummaryUnlocked()}catch(e){id('summaryPinError').textContent='Gagal memverifikasi akses: '+e.message}}
+async function openSummaryUnlocked(){id('form').classList.add('hidden');id('progress').classList.add('hidden');id('summaryScreen').classList.remove('hidden');id('stepBadge').classList.add('hidden');applySummaryScreenLabels();ensureCallsheetDashboardPanel();await loadSummary();await loadDashboardCallsheetRows();scrollTo({top:0,behavior:'smooth'})}function closeSummary(){id('summaryScreen').classList.add('hidden');id('form').classList.remove('hidden');id('progress').classList.remove('hidden');id('stepBadge').classList.remove('hidden');DASHBOARD_ROLE='';scrollTo({top:0})}
+function ensureCallsheetDashboardPanel(){
+  const host=id('summaryContent');if(!host)return;
+  let panel=id('callsheetDashboardPanel');
+  if(!panel){
+    panel=document.createElement('div');panel.id='callsheetDashboardPanel';panel.className='summaryPanel';
+    panel.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><h2 style="margin:0 0 4px;">Daftar Callsheet</h2><small id="callsheetAccessLabel" style="color:#64748b;"></small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button id="callsheetBulkBtn" type="button" class="primary3d" style="display:none;">⚙ Bulk Create PDF</button><button id="callsheetListRefresh" type="button" class="secondary3d">↻ Refresh</button></div></div><div id="callsheetBulkStatus" style="margin:10px 0;font-size:12px;color:#475569;"></div><div class="tableScroll"><table id="callsheetListTable"></table></div>`;
+    host.insertBefore(panel,host.firstChild);
+    id('callsheetListRefresh').onclick=loadDashboardCallsheetRows;
+    id('callsheetBulkBtn').onclick=startDashboardBulkPdf;
+  }
+  const admin=DASHBOARD_ROLE==='ADMIN';
+  id('callsheetAccessLabel').textContent=admin?'Akses Administrator: Download PDF, Hapus Data, dan Bulk PDF':'Akses Viewer: Download PDF';
+  id('callsheetBulkBtn').style.display=admin?'inline-flex':'none';
+}
+async function loadDashboardCallsheetRows(){
+  ensureCallsheetDashboardPanel();
+  const table=id('callsheetListTable');if(!table)return;
+  table.innerHTML='<tbody><tr><td>Memuat daftar Callsheet...</td></tr></tbody>';
+  try{
+    const res=await api('dashboardList',{pin:DASHBOARD_ROLE==='ADMIN'?'994081':'321123'});
+    DASHBOARD_ROWS=Array.isArray(res.rows)?res.rows:[];
+    renderDashboardCallsheetRows();
+  }catch(e){table.innerHTML=`<tbody><tr><td style="color:#b91c1c;">Gagal memuat daftar: ${esc(e.message)}</td></tr></tbody>`;}
+}
+function renderDashboardCallsheetRows(){
+  const table=id('callsheetListTable');if(!table)return;
+  const admin=DASHBOARD_ROLE==='ADMIN';
+  const rows=DASHBOARD_ROWS.filter(x=>!id('summaryDate').value||summaryDateKey(x.date)===id('summaryDate').value).filter(x=>!id('summaryArea').value||norm(x.area)===norm(id('summaryArea').value));
+  table.innerHTML='<thead><tr><th>Tanggal</th><th>Area</th><th>Nama Driver</th><th>No. Polisi</th><th>Status PDF</th><th style="text-align:right;">Aksi</th></tr></thead><tbody>'+(rows.length?rows.map(x=>{
+    const link=x.pdfUrl?`<a class="pdfBtn downloadBtn" target="_blank" rel="noopener" href="${esc(downloadUrl(x.pdfUrl))}" style="display:inline-flex;white-space:nowrap;">⬇ PDF</a>`:'<span style="color:#b45309;font-weight:700;">Belum ada PDF</span>';
+    const del=admin?`<button type="button" data-delete-call="${esc(x.id)}" title="Hapus data" style="border:0;border-radius:9px;background:#fee2e2;color:#b91c1c;font-weight:900;font-size:18px;width:38px;height:36px;cursor:pointer;">×</button>`:'';
+    return `<tr><td>${esc(formatSummaryDateLabel(summaryDateKey(x.date))||x.date)}</td><td>${esc(x.area)}</td><td><b>${esc(x.driver)}</b><small style="display:block;color:#64748b;">${esc(x.crewId||'')}</small></td><td>${esc(x.plate||'-')}</td><td>${x.pdfUrl?'<span style="color:#15803d;font-weight:700;">READY</span>':'<span style="color:#b45309;font-weight:700;">MISSING</span>'}</td><td><div style="display:flex;justify-content:flex-end;align-items:center;gap:7px;">${link}${del}</div></td></tr>`;
+  }).join(''):'<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data pada filter ini.</td></tr>')+'</tbody>';
+  table.querySelectorAll('[data-delete-call]').forEach(btn=>btn.onclick=()=>deleteDashboardCallsheet(btn.dataset.deleteCall));
+}
+async function deleteDashboardCallsheet(key){
+  const item=DASHBOARD_ROWS.find(x=>x.id===key);if(!item)return;
+  const ok=confirm(`Hapus data Callsheet ini dari Google Sheets?\n\n${item.driver} · ${item.area} · ${item.date}\n\nTindakan ini menghapus baris data terkait dan tidak dapat dibatalkan. File bukti/PDF di Google Drive tidak ikut dihapus.`);
+  if(!ok)return;
+  try{
+    const res=await api('dashboardDelete',{pin:'994081',id:item.id,fingerprint:item.fingerprint});
+    if(!res||!res.ok)throw new Error(res&&res.message||'Penghapusan gagal.');
+    toast('Data Callsheet berhasil dihapus dari Sheet.');
+    await loadDashboardCallsheetRows();
+    await loadSummary();
+  }catch(e){toast('Gagal menghapus: '+e.message);}
+}
+async function startDashboardBulkPdf(){
+  if(DASHBOARD_ROLE!=='ADMIN')return toast('Akses administrator diperlukan.');
+  const btn=id('callsheetBulkBtn'),status=id('callsheetBulkStatus');
+  btn.disabled=true;btn.textContent='Memulai Bulk PDF...';status.textContent='Mengirim perintah Bulk PDF ke server...';
+  try{
+    const res=await api('dashboardBulkStart',{pin:'994081'});
+    if(!res||!res.ok)throw new Error(res&&res.message||'Bulk PDF tidak dapat dimulai.');
+    status.textContent=res.message||'Bulk PDF masuk antrean server. Proses berjalan di latar belakang dan memprioritaskan Queue penginput baru.';
+    toast('Bulk PDF berhasil dijadwalkan.');
+  }catch(e){status.textContent='Gagal memulai Bulk PDF: '+e.message;toast(e.message);}
+  finally{btn.disabled=false;btn.textContent='⚙ Bulk Create PDF';}
+}
 async function loadSummary(){
   applySummaryScreenLabels();
   id('summaryLoading').classList.remove('hidden');
@@ -642,6 +701,7 @@ async function loadSummary(){
     SUMMARY_AREA_TOTALS=extractAreaTotals(raw,SUMMARY_MASTER_CREWS);
     fillSummaryFilters();
     renderSummary();
+    renderDashboardCallsheetRows();
     id('summaryLoading').classList.add('hidden');
     id('summaryContent').classList.remove('hidden');
   }catch(e){
@@ -945,7 +1005,7 @@ id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));
 id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').placeholder='HH:MM (00:00–24:00)';id('timeOut').setAttribute('inputmode','numeric');id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');updateKmWarning()});id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';$$('[data-cost=toll]').forEach(x=>x.classList.toggle('hidden',!on))};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));
 id('next').onclick=()=>{if(step===1&&!validate1())return;if(step===2&&!validate2())return;show(step+1)};id('back').onclick=()=>show(Math.max(1,step-1));id('form').onsubmit=async e=>{e.preventDefault();if(!validate1()||!validate2())return;const submitBtn=id('form').querySelector('.submit3d');submitBtn.disabled=true;submitBtn.classList.add('submittedOk');submitBtn.textContent='✓ Data Submitted';id('overlay').classList.remove('hidden');try{const x=await api('submit',payload());id('result').classList.remove('hidden');id('result').innerHTML=`<b>Auto Create PDF Still Loading . . .</b><div id="pdfStatus" class="pdfLoadingText">Processing PDF...</div>`;id('overlay').classList.add('hidden');poll(x.jobId)}catch(x){submitBtn.disabled=false;submitBtn.classList.remove('submittedOk');submitBtn.textContent='Submit & Proses Callsheet';id('overlay').classList.add('hidden');toast(x.message)}};
-id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=renderSummary;id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
+id('summaryBtn').onclick=openSummaryGate;id('summaryPinCancel').onclick=closeSummaryPin;id('summaryPinX').onclick=closeSummaryPin;id('summaryPinEnter').onclick=verifySummaryPin;id('summaryPinEye').onclick=()=>id('summaryPin').type=id('summaryPin').type==='password'?'text':'password';id('summaryPin').onkeydown=e=>{if(e.key==='Enter')verifySummaryPin()};id('summaryBack').onclick=closeSummary;id('summaryRefresh').onclick=loadSummary;id('summaryDate').onchange=()=>{renderSummary();renderDashboardCallsheetRows()};id('summaryWeek').onchange=renderSummary;id('summaryArea').onchange=()=>{fillSummaryFilters();renderSummary();renderDashboardCallsheetRows()};id('adminLock').onclick=openAdmin;id('modalCancel').onclick=closeAdmin;id('modalX').onclick=closeAdmin;id('modalEnter').onclick=verify;id('pinEye').onclick=()=>id('adminPin').type=id('adminPin').type==='password'?'text':'password';id('adminPin').onkeydown=e=>{if(e.key==='Enter')verify()};id('adminFill').onclick=autofill;
 updateDeviceClock();setInterval(updateDeviceClock,1000);startRealtimeMasterSync();
 (async()=>{
   if(!id('date').value)id('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});

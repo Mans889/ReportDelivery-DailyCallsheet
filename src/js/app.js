@@ -1,6 +1,6 @@
 import {api} from './api.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={},SUMMARY_MASTER_CREWS=[],DASHBOARD_ROLE='',DASHBOARD_ROWS=[],DASHBOARD_REFRESHING=false;
+let DATA={areas:[],routes:[],crews:[],stores:[],overtimeReasons:[],masterVersion:''},step=1,SUMMARY=[],SUMMARY_AREA_TOTALS={},SUMMARY_MASTER_CREWS=[],DASHBOARD_ROLE='',DASHBOARD_ROWS=[],DASHBOARD_REFRESHING=false,DASHBOARD_ACTIVE_TAB='callsheet',DASHBOARD_UNREPORT_ROWS=[];
 const state={odo:{},admin:false,syncTimer:null,syncingMaster:false};
 const COSTS=[['tkbm','Biaya TKBM'],['parking','Biaya Parkir Liar'],['giro','Biaya Giro'],['security','Biaya Keamanan'],['toll','Biaya Tol'],['other','Biaya Lain-lain']];
 const BOOT_CACHE_KEY='callsheet_boot_cache_v5';
@@ -624,7 +624,7 @@ function ensureUnreportPanel(){
     panel=document.createElement('div');
     panel.id='unreportSummaryPanel';
     panel.className='summaryPanel';
-    panel.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"><h2 style="margin:0;font-size:13px;font-weight:700;line-height:1.25;color:#b91c1c;">Un-Report Driver!</h2><span id="unreportCountBadge" style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#fee2e2;color:#b91c1c;">0 Driver</span></div><div class="tableScroll"><table id="unreportDriverTable"></table></div>`;
+    panel.innerHTML=`<div class="dashSectionHead"><div class="dashSectionTitle"><h2>Un-Report Driver!</h2><span id="unreportCountBadge" class="unreportBadge">0 Driver</span></div><button id="copyUnreportBtn" class="dashCopyBtn" type="button" title="Copy daftar driver belum report">⧉ Copy</button></div><div class="tableScroll"><table id="unreportDriverTable"></table></div>`;
     drvPanel.parentNode.insertBefore(panel,drvPanel);
   }
   return id('unreportDriverTable');
@@ -638,11 +638,81 @@ function ensureDriverFilterControl(){
   drvTable.parentNode.insertBefore(wrap,drvTable);
   id('summaryDriverFilter').onchange=renderSummary;
 }
+function ensureDashboardTabs(){
+  const host=id('summaryContent');
+  if(!host)return;
+  ensureCallsheetDashboardPanel();
+  ensureUnreportPanel();
+  const areaTable=id('areaSummaryTable'),driverTable=id('driverSummaryTable');
+  if(!areaTable||!driverTable)return;
+  const areaPanel=areaTable.closest('.summaryPanel')||areaTable.parentElement;
+  const driverPanel=driverTable.closest('.summaryPanel')||driverTable.parentElement;
+  const unreportPanel=id('unreportSummaryPanel');
+  const callsheetPanel=id('callsheetDashboardPanel');
+  const kpi=host.querySelector('.kpiGrid');
+  let shell=id('dashboardTabsShell');
+  if(!shell){
+    shell=document.createElement('div');shell.id='dashboardTabsShell';
+    shell.innerHTML=`<div class="dashboardTabNav" role="tablist" aria-label="Menu Dashboard">
+      <button type="button" class="dashboardTab active" data-dash-tab="callsheet">Daftar Callsheet</button>
+      <button type="button" class="dashboardTab" data-dash-tab="area">Area's Summary</button>
+      <button type="button" class="dashboardTab" data-dash-tab="unreport">Un-Report Driver</button>
+      <button type="button" class="dashboardTab" data-dash-tab="overtime">Overtime &amp; Reimbursement</button>
+    </div><div class="dashboardTabPane" data-dash-pane="callsheet"></div><div class="dashboardTabPane hidden" data-dash-pane="area"></div><div class="dashboardTabPane hidden" data-dash-pane="unreport"></div><div class="dashboardTabPane hidden" data-dash-pane="overtime"></div>`;
+    host.insertBefore(shell,host.firstChild);
+    shell.querySelectorAll('[data-dash-tab]').forEach(btn=>btn.addEventListener('click',()=>setDashboardTab(btn.dataset.dashTab)));
+  }
+  const pane=k=>shell.querySelector(`[data-dash-pane="${k}"]`);
+  if(callsheetPanel&&callsheetPanel.parentElement!==pane('callsheet'))pane('callsheet').appendChild(callsheetPanel);
+  if(areaPanel&&areaPanel.parentElement!==pane('area'))pane('area').appendChild(areaPanel);
+  if(unreportPanel&&unreportPanel.parentElement!==pane('unreport'))pane('unreport').appendChild(unreportPanel);
+  if(kpi&&kpi.parentElement!==pane('overtime'))pane('overtime').appendChild(kpi);
+  if(driverPanel&&driverPanel.parentElement!==pane('overtime'))pane('overtime').appendChild(driverPanel);
+  setDashboardTab(DASHBOARD_ACTIVE_TAB,false);
+  const copy=id('copyUnreportBtn');
+  if(copy&&!copy.dataset.bound){copy.dataset.bound='1';copy.addEventListener('click',copyUnreportDrivers);}
+}
+function setDashboardTab(key,scroll=true){
+  const shell=id('dashboardTabsShell');if(!shell)return;
+  const allowed=['callsheet','area','unreport','overtime'];
+  DASHBOARD_ACTIVE_TAB=allowed.includes(key)?key:'callsheet';
+  shell.querySelectorAll('[data-dash-tab]').forEach(b=>b.classList.toggle('active',b.dataset.dashTab===DASHBOARD_ACTIVE_TAB));
+  shell.querySelectorAll('[data-dash-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.dashPane!==DASHBOARD_ACTIVE_TAB));
+  if(scroll)shell.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function buildUnreportCopyText(){
+  const rows=DASHBOARD_UNREPORT_ROWS||[];
+  const date=rows[0]?.date||formatSummaryDateLabel(id('summaryDate')?.value)||'Semua tanggal';
+  const week=rows[0]?.week||id('summaryWeek')?.value||'Semua periode';
+  const areaFilter=id('summaryArea')?.value||'Semua Area';
+  const groups={};
+  rows.forEach(x=>{const a=x.area||'Area tidak diketahui';(groups[a]||(groups[a]=[])).push(x.driver);});
+  const lines=['*UN-REPORT DRIVER*',`Tanggal: ${date}`,`Periode: ${week}`,`Area: ${areaFilter}`,`Total: ${rows.length} Driver`,''];
+  Object.keys(groups).sort((a,b)=>a.localeCompare(b,'id')).forEach((area,i)=>{
+    lines.push(`*${area}*`);
+    groups[area].sort((a,b)=>a.localeCompare(b,'id')).forEach((driver,n)=>lines.push(`${n+1}. ${driver}`));
+    if(i<Object.keys(groups).length-1)lines.push('');
+  });
+  if(!rows.length)lines.push('Semua driver sudah report.');
+  return lines.join('\n');
+}
+async function copyUnreportDrivers(){
+  const text=buildUnreportCopyText();
+  try{
+    if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);
+    else{
+      const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+      const ok=document.execCommand('copy');ta.remove();if(!ok)throw new Error('Clipboard tidak tersedia.');
+    }
+    toast(`Berhasil copy ${DASHBOARD_UNREPORT_ROWS.length} driver. Siap paste ke WhatsApp.`);
+  }catch(e){toast('Gagal copy otomatis. Coba buka aplikasi melalui HTTPS.');}
+}
 function applySummaryScreenLabels(){
   const screen=id('summaryScreen');
   if(!screen)return;
   ensureUnreportPanel();
   ensureDriverFilterControl();
+  ensureDashboardTabs();
   screen.querySelectorAll('h2,h3,.sectionTitle,.blockTitle,b,strong').forEach(el=>{
     if(el.children.length)return;
     const txt=String(el.textContent||'').trim();
@@ -945,6 +1015,7 @@ function renderSummary(){
     });
 
     unreportRows.sort((a,b)=>a.area.localeCompare(b.area,'id')||a.driver.localeCompare(b.driver,'id'));
+    DASHBOARD_UNREPORT_ROWS=unreportRows.slice();
     const badge=id('unreportCountBadge');
     if(badge)badge.textContent=`${unreportRows.length} Driver`;
 
@@ -974,8 +1045,9 @@ function renderSummary(){
     ||String(a.unit||'').localeCompare(String(b.unit||''),'id')
     ||String(a.driver||'').localeCompare(String(b.driver||''),'id')
   );
-  id('driverSummaryTable').innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Tipe Unit</th><th>Driver</th><th>Overtime</th><th>Reimbursement</th></tr></thead><tbody>'+sortedDrivers.map(x=>`<tr><td>${esc(x.week)}</td><td>${esc(x.date)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${esc(x.driver)}</td><td>${x.ot}</td><td>Rp ${rp(x.rp)}</td></tr>`).join('')+'</tbody>';
+  id('driverSummaryTable').innerHTML='<thead><tr><th>Week</th><th>Date</th><th>Area</th><th>Tipe Unit</th><th>Driver</th><th>Overtime</th><th>Reimbursement</th></tr></thead><tbody>'+sortedDrivers.map(x=>`<tr><td>${esc(x.week)}</td><td>${esc(x.date)}</td><td>${esc(x.area)}</td><td>${esc(x.unit)}</td><td>${esc(x.driver)}</td><td>${x.ot}</td><td>Rp ${rp(x.rp)}</td></tr>`).join('')+'</tbody>';  ensureDashboardTabs();
 }
+
 function fakePhoto(t){const c=document.createElement('canvas');c.width=700;c.height=400;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,700,400);g.addColorStop(0,'#143e6a');g.addColorStop(1,'#43d4b1');x.fillStyle=g;x.fillRect(0,0,700,400);x.fillStyle='white';x.textAlign='center';x.font='bold 38px Arial';x.fillText('TEST EVIDENCE',350,180);x.font='24px Arial';x.fillText(t,350,230);return c.toDataURL('image/jpeg',.75)}
 function openAdmin(){if(state.admin){state.admin=false;id('adminFill').classList.add('hidden');id('adminLock').textContent='🔒';toast('Mode Admin dikunci kembali.');return}id('adminPin').value='';id('adminError').textContent='';id('adminModal').classList.remove('hidden')}function closeAdmin(){id('adminModal').classList.add('hidden')}function verify(){if(id('adminPin').value!=='9940')return id('adminError').textContent='PIN salah.';state.admin=true;id('adminFill').classList.remove('hidden');id('adminLock').textContent='🔓';closeAdmin()}
 function autofill(){const area=(DATA.areas||[]).find(a=>(DATA.crews||[]).some(c=>norm(c.appArea||c.area)===norm(a))&&(DATA.stores||[]).some(s=>norm(s.appArea||s.area)===norm(a)));id('area').value=area||'';refreshArea();const c=areaCrews()[0];if(!c)return toast('Data crew area tidak ditemukan.');id('date').value=new Date().toISOString().slice(0,10);id('crewId').value=c.crewId;pickCrew('crewId');id('helper').value='Admin Test';id('timeOut').value='17:00';id('kmStart').value='100000';id('kmEnd').value='100125';updateKmWarning();state.odo.start=fakePhoto('ODOMETER AWAL');state.odo.end=fakePhoto('ODOMETER AKHIR');id('odoStartPreview').src=state.odo.start;id('odoEndPreview').src=state.odo.end;id('odoStartPreview').classList.remove('hidden');id('odoEndPreview').classList.remove('hidden');const b=$$('.storeCard')[0],s=areaStores()[0];if(b&&s){b.querySelector('.sid').value=s.id;b.querySelector('.sname').value=s.name;applyStorePricing(b,s);const row=b.querySelector('[data-cost=tkbm]');row.querySelector('.cost').value='1.000';b._photos.tkbm=fakePhoto('TKBM');row.querySelector('.preview').src=b._photos.tkbm;row.querySelector('.preview').classList.remove('hidden')}syncRitase();toast('Autofill test selesai.')}

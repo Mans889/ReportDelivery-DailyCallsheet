@@ -527,3 +527,22 @@ body:has(#summaryScreen:not(.hidden)) .progress{position:sticky;top:0;z-index:49
   #callsheetDashboardPanel #callsheetListTable td{padding:10px 10px!important;font-size:13px!important}
   #callsheetDashboardPanel #callsheetListTable .driverInline b{font-size:14px!important}
 }
+
+
+/* Summary tables: sticky header saat isi tabel discroll, untuk semua tab. */
+#summaryContent .dashboardTabPane .summaryPanel .tableScroll{
+  max-height:66vh!important;
+  overflow-x:auto!important;
+  overflow-y:auto!important;
+  position:relative!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+#summaryContent .dashboardTabPane .summaryPanel .tableScroll thead th{
+  position:sticky!important;
+  top:0!important;
+  z-index:8!important;
+  background:#164a78!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.16);
+}
+#summaryContent .dashboardTabPane .summaryPanel table{border-collapse:separate!important;border-spacing:0!important}

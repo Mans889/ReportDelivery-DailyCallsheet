@@ -44,8 +44,8 @@ function mutationRouteOptions_(placeholder){
   return `<option value="">${esc(placeholder)}</option>`+routes.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
 }
 function mutationMarkup(){
-  const fromOptions=mutationRouteOptions_('— Pilih DPC Asal —');
-  const toOptions=mutationRouteOptions_('— Pilih DPC Tujuan —');
+  const fromOptions=mutationRouteOptions_('— Pilih Area Asal —');
+  const toOptions=mutationRouteOptions_('— Pilih Area Tujuan —');
   id('mutationRows').innerHTML=`
     <div class="mutationRowV2 mutationNoJo">
       <div class="field jobOrderField mutationJobOrderField"><label>No. Job Order <small>(Opsional)</small></label><div class="joInputWrap"><b>JO-</b><input class="mutationJobOrder" inputmode="numeric" maxlength="20" placeholder="Nomor Job Order"></div></div>
@@ -80,7 +80,7 @@ function mutationMarkup(){
 function addMutationDestination(row){
   const d=document.createElement('div');
   d.className='destinationLine';
-  d.innerHTML=`<select class="mutTo" required>${mutationRouteOptions_('— Pilih DPC Tujuan —')}</select><button type="button" class="removeBtn">×</button>`;
+  d.innerHTML=`<select class="mutTo" required>${mutationRouteOptions_('— Pilih Area Tujuan —')}</select><button type="button" class="removeBtn">×</button>`;
   row.querySelector('.destinationsV2').append(d);
   d.querySelector('button').onclick=()=>d.remove();
 }
@@ -582,7 +582,7 @@ function validate2(){
     const row=id('mutationRows').querySelector('.mutationRowV2');
     const from=row?.querySelector('.mutFrom')?.value||'';
     const destinations=row?[...row.querySelectorAll('.mutTo')].map(x=>x.value):[];
-    if(!row||!from||!destinations.length||destinations.some(x=>!x))return toast('Pilih DPC Asal dan seluruh DPC Tujuan mutasi terlebih dahulu.'),false;
+    if(!row||!from||!destinations.length||destinations.some(x=>!x))return toast('Pilih Area Asal dan seluruh Area Tujuan mutasi terlebih dahulu.'),false;
     if(destinations.some(x=>x===from))return toast('DPC Asal dan DPC Tujuan tidak boleh sama.'),false;
     if(new Set(destinations).size!==destinations.length)return toast('DPC Tujuan tidak boleh dipilih lebih dari satu kali.'),false;
   }
@@ -1249,10 +1249,10 @@ function applyBootstrapData(rawData,fromCache=false){
     const mutRow=id('mutationRows').querySelector('.mutationRowV2');
     if(mutRow){
       const fromSel=mutRow.querySelector('.mutFrom');
-      fromSel.innerHTML=mutationRouteOptions_('— Pilih DPC Asal —');
+      fromSel.innerHTML=mutationRouteOptions_('— Pilih Area Asal —');
       if(keepMutFrom&&(DATA.routes||[]).includes(keepMutFrom))fromSel.value=keepMutFrom;
       mutRow.querySelectorAll('.mutTo').forEach((sel,idx)=>{
-        sel.innerHTML=mutationRouteOptions_('— Pilih DPC Tujuan —');
+        sel.innerHTML=mutationRouteOptions_('— Pilih Area Tujuan —');
         if(keepMutTos[idx]&&(DATA.routes||[]).includes(keepMutTos[idx]))sel.value=keepMutTos[idx];
       });
       if(mutRow.querySelector('.mutToll')&&keepMutToll)mutRow.querySelector('.mutToll').value=keepMutToll;

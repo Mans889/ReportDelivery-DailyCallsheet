@@ -65,7 +65,7 @@ function sfpEntryMarkup(item={}){
 }
 function addSfpEntry(item){id('sfpRows').append(sfpEntryMarkup(item));}
 function renderSfpAvailability(){
-  const allowed=['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
+  const allowed=['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
   const ok=allowed.includes(norm(id('area')?.value));
   const cb=id('choiceSfp'),card=cb?.closest('.modeChoice'),hint=id('sfpAreaHint');
   if(cb){if(!ok){cb.checked=false;cb.disabled=true}else cb.disabled=false;}
@@ -79,7 +79,7 @@ function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.
 function areaCrews(){
   let all=DATA.crews||[];
   const selectedArea=String(id('area')?.value||'').trim();
-  const sfpAreas=['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'];
+  const sfpAreas=['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'];
   if(id('choiceSfp')?.checked){
     const allowed=sfpAreas.map(norm);
     all=all.filter(x=>allowed.includes(norm(x.appArea||x.area)));
@@ -523,7 +523,7 @@ function validate2(){
   const wantMutation=id('choiceMutation').checked;
   const wantStandby=!!id('choiceStandby')?.checked;
   const wantSfp=!!id('choiceSfp')?.checked;
-  const sfpAreas=['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
+  const sfpAreas=['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
   if(!wantStores&&!wantMutation&&!wantStandby&&!wantSfp)return toast('Pilih salah satu proses pengiriman.'),false;
   if(wantSfp&&!sfpAreas.includes(norm(id('area')?.value)))return toast('Delivery SFP hanya tersedia untuk 4 area yang ditentukan.'),false;
   if(wantSfp){const sfp=[...id('sfpRows').querySelectorAll('.sfpEntryCard')];if(!sfp.length)return toast('Tambahkan minimal satu data toko Delivery SFP.'),false;for(const x of sfp){if(!x.querySelector('.sfpJobOrder').value.trim()||!x.querySelector('.sfpStoreName').value.trim()||!x.querySelector('.sfpStoreArea').value.trim())return toast('Lengkapi No. Job Order, Nama Toko, dan Area Toko pada Delivery SFP.'),false;}}

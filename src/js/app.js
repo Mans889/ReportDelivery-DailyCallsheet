@@ -39,20 +39,25 @@ function show(n){step=n;$$('.screen').forEach(x=>x.classList.toggle('active',+x.
 function jobValues(){return $$('.jobInput').map(x=>'JO-'+x.value.replace(/\D/g,''))}
 function addJob(value=''){const n=$$('.jobRow').length+1,d=document.createElement('div');d.className='jobRow';d.innerHTML=`<span class="ritLabel">Rit ${n}</span><div class="joPrefix"><b>JO-</b><input class="jobInput" inputmode="numeric" value="${esc(value)}"></div><button type="button" class="jobPlus" title="Tambah Job Order">＋</button>${n>1?'<button type="button" class="removeBtn">×</button>':'<span></span>'}`;id('jobOrders').append(d);d.querySelector('.jobInput').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');syncRitase()};d.querySelector('.jobPlus').onclick=()=>addJob();d.querySelector('.removeBtn')?.addEventListener('click',()=>{d.remove();renumberJobs();syncRitase()});syncRitase()}
 function renumberJobs(){$$('.jobRow').forEach((x,i)=>x.querySelector('.ritLabel').textContent='Rit '+(i+1))}
+function mutationRouteOptions_(placeholder){
+  const routes=(DATA.routes||[]).filter(Boolean);
+  return `<option value="">${esc(placeholder)}</option>`+routes.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+}
 function mutationMarkup(){
-  const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
+  const fromOptions=mutationRouteOptions_('— Pilih DPC Asal —');
+  const toOptions=mutationRouteOptions_('— Pilih DPC Tujuan —');
   id('mutationRows').innerHTML=`
     <div class="mutationRowV2 mutationNoJo">
       <div class="field jobOrderField mutationJobOrderField"><label>No. Job Order <small>(Opsional)</small></label><div class="joInputWrap"><b>JO-</b><input class="mutationJobOrder" inputmode="numeric" maxlength="20" placeholder="Nomor Job Order"></div></div>
       <div class="mutRoute">
         <label class="req">Dari</label>
-        <select class="mutFrom">${routes}</select>
+        <select class="mutFrom" required>${fromOptions}</select>
       </div>
       <div class="mutRoute">
         <label class="req">Tujuan</label>
         <div class="destinationsV2">
           <div class="destinationLine">
-            <select class="mutTo">${routes}</select>
+            <select class="mutTo" required>${toOptions}</select>
             <button type="button" class="addDestMini">＋</button>
           </div>
         </div>
@@ -68,11 +73,17 @@ function mutationMarkup(){
   const row=id('mutationRows').querySelector('.mutationRowV2');
   const joInput=row.querySelector('.mutationJobOrder');
   if(joInput)joInput.oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
-  row.querySelector('.addDestMini').onclick=()=>addMutationDestination(row,routes);
+  row.querySelector('.addDestMini').onclick=()=>addMutationDestination(row);
   const tollInput=row.querySelector('.mutToll');
   tollInput.oninput=e=>{e.target.value=rp(e.target.value)};
 }
-function addMutationDestination(row,routes){const d=document.createElement('div');d.className='destinationLine';d.innerHTML=`<select class="mutTo">${routes}</select><button type="button" class="removeBtn">×</button>`;row.querySelector('.destinationsV2').append(d);d.querySelector('button').onclick=()=>d.remove()}
+function addMutationDestination(row){
+  const d=document.createElement('div');
+  d.className='destinationLine';
+  d.innerHTML=`<select class="mutTo" required>${mutationRouteOptions_('— Pilih DPC Tujuan —')}</select><button type="button" class="removeBtn">×</button>`;
+  row.querySelector('.destinationsV2').append(d);
+  d.querySelector('button').onclick=()=>d.remove();
+}
 function syncRitaseLabelsOnly(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);const jc=b.querySelector('.joChip');if(jc)jc.textContent=j})}
 function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.max(0,jobValues().length-1)),j=jobValues()[ri]||'';b.querySelector('.ritChip').textContent='Rit '+(ri+1);const jc=b.querySelector('.joChip');if(jc)jc.textContent=j})}
 function areaCrews(){
@@ -569,7 +580,11 @@ function validate2(){
   }
   if(wantMutation){
     const row=id('mutationRows').querySelector('.mutationRowV2');
-    if(!row||!row.querySelector('.mutFrom').value||[...row.querySelectorAll('.mutTo')].some(x=>!x.value))return toast('Asal dan tujuan mutasi wajib dipilih.'),false;
+    const from=row?.querySelector('.mutFrom')?.value||'';
+    const destinations=row?[...row.querySelectorAll('.mutTo')].map(x=>x.value):[];
+    if(!row||!from||!destinations.length||destinations.some(x=>!x))return toast('Pilih DPC Asal dan seluruh DPC Tujuan mutasi terlebih dahulu.'),false;
+    if(destinations.some(x=>x===from))return toast('DPC Asal dan DPC Tujuan tidak boleh sama.'),false;
+    if(new Set(destinations).size!==destinations.length)return toast('DPC Tujuan tidak boleh dipilih lebih dari satu kali.'),false;
   }
   if(overtimeFromInputs()>0&&!String(id('overtimeReason').value||'').trim())return toast('Reason Overtime wajib dipilih. Jika pilihan tidak muncul, buka kembali daftar Reason Overtime lalu pilih salah satu.'),false;
   return true;
@@ -1233,11 +1248,12 @@ function applyBootstrapData(rawData,fromCache=false){
     const routes=(DATA.routes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
     const mutRow=id('mutationRows').querySelector('.mutationRowV2');
     if(mutRow){
-      mutRow.querySelector('.mutFrom').innerHTML=routes;
-      if(keepMutFrom)mutRow.querySelector('.mutFrom').value=keepMutFrom;
+      const fromSel=mutRow.querySelector('.mutFrom');
+      fromSel.innerHTML=mutationRouteOptions_('— Pilih DPC Asal —');
+      if(keepMutFrom&&(DATA.routes||[]).includes(keepMutFrom))fromSel.value=keepMutFrom;
       mutRow.querySelectorAll('.mutTo').forEach((sel,idx)=>{
-        sel.innerHTML=routes;
-        if(keepMutTos[idx])sel.value=keepMutTos[idx];
+        sel.innerHTML=mutationRouteOptions_('— Pilih DPC Tujuan —');
+        if(keepMutTos[idx]&&(DATA.routes||[]).includes(keepMutTos[idx]))sel.value=keepMutTos[idx];
       });
       if(mutRow.querySelector('.mutToll')&&keepMutToll)mutRow.querySelector('.mutToll').value=keepMutToll;
     }

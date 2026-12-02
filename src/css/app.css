@@ -550,3 +550,11 @@ body:has(#summaryScreen:not(.hidden)) .progress{position:sticky;top:0;z-index:49
 /* Delivery SFP mode card */
 .modeChoice[for="choiceSfp"]{border-color:#65b7d8;background:linear-gradient(145deg,#f4fcff,#e6f5fb)}
 .modeChoice[for="choiceSfp"] .modeIcon{background:#d7f0fb}
+
+
+/* Delivery Mutasi - daftar toko tambahan */
+.mutationStoreListWrap .addMutationStore{border:0;border-radius:10px;padding:9px 13px;background:#20c9a2;color:#073c4a;font-weight:800;box-shadow:0 3px 0 #15977d;cursor:pointer}
+.mutationStoreItem .field{min-width:0;margin:0}
+.mutationStoreItem .field input{width:100%;min-width:0;text-transform:uppercase}
+.mutationStoreItem .removeBtn{min-width:36px;height:40px}
+@media(max-width:700px){.mutationStoreItem{grid-template-columns:1fr!important;gap:7px!important}.mutationStoreItem .removeBtn{width:100%;height:34px}}

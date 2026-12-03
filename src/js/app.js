@@ -11,9 +11,11 @@ function updateStoreTollVisibility(){
     row.classList.toggle('hidden',!(special||mutation));
     const label=row.querySelector('label');
     if(label)label.textContent=special?'Toll (Opsional)':'Biaya Tol';
-    const dual=row.querySelector('.dual'),fu=row.querySelector('.fu'),fc=row.querySelector('.fc'),preview=row.querySelector('.preview');
+    const dual=row.querySelector('.dual'),fu=row.querySelector('.fu'),fc=row.querySelector('.fc');
     if(special){
-      dual?.classList.add('hidden');fu?.classList.add('hidden');fc?.classList.add('hidden');preview?.classList.add('hidden');
+      // ADW Serang & ADW Rangkas: Toll tetap opsional, tetapi bukti foto
+      // wajib bisa dipilih melalui Upload atau Camera seperti biaya lainnya.
+      dual?.classList.remove('hidden');fu?.classList.remove('hidden');fc?.classList.remove('hidden');
       let hint=row.querySelector('.tollOptionalHint');
       if(!hint){hint=document.createElement('div');hint.className='tollOptionalHint';hint.style.cssText='font-size:11px;color:#94a3b8;margin-top:5px';hint.textContent='Opsional · isi nominal jika ada';row.querySelector('.money')?.after(hint)}
       const input=row.querySelector('.cost');if(input)input.placeholder='xx.xxx.xxx';

@@ -1,5 +1,10 @@
+/**
+ * CALLSHEET - FRONTEND API CLIENT
+ * Keep this file in the same location currently imported by the app.
+ * The API token must NEVER be placed in this browser-side file.
+ */
 
-const API_TIMEOUT_MS = 25000;
+const API_TIMEOUT_MS = 30000;
 
 export async function api(action, payload = {}) {
   const controller = new AbortController();
@@ -9,14 +14,14 @@ export async function api(action, payload = {}) {
   );
 
   try {
-    const res = await fetch('/api/proxy', {
-      method: 'POST',
-      cache: 'no-store',
+    const response = await fetch("/api/proxy", {
+      method: "POST",
+      cache: "no-store",
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache'
+        "Content-Type": "application/json",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache"
       },
       body: JSON.stringify({
         action,
@@ -25,53 +30,40 @@ export async function api(action, payload = {}) {
       })
     });
 
-    const text = await res.text();
+    const raw = await response.text();
 
-    let json;
+    let result;
     try {
-      json = text ? JSON.parse(text) : {};
-    } catch (_) {
+      result = raw ? JSON.parse(raw) : {};
+    } catch {
       throw new Error(
-        `Respons proxy bukan JSON (HTTP ${res.status}): ${text.slice(0, 250)}`
+        `Proxy mengembalikan respons bukan JSON (HTTP ${response.status}): ${raw.slice(0, 250)}`
       );
     }
 
-    if (!res.ok) {
+    if (!response.ok || result.ok === false) {
       throw new Error(
-        json.message ||
-        json.error ||
-        `HTTP ${res.status}: Request gagal`
+        result.message ||
+        result.error ||
+        `Request "${action}" gagal (HTTP ${response.status}).`
       );
     }
 
-    if (json.ok === false) {
+    return result;
+  } catch (error) {
+    if (error?.name === "AbortError") {
       throw new Error(
-        json.message ||
-        json.error ||
-        `Backend menolak action: ${action}`
+        `Request "${action}" melewati batas waktu ${API_TIMEOUT_MS / 1000} detik. Periksa koneksi proxy dan Google Apps Script.`
       );
     }
 
-    return json;
-
-  } catch (err) {
-    if (err.name === 'AbortError') {
+    if (error instanceof TypeError) {
       throw new Error(
-        `Request ${action} timeout setelah ${API_TIMEOUT_MS / 1000} detik. Periksa API proxy dan backend.`
+        `Tidak dapat menghubungi /api/proxy: ${error.message}`
       );
     }
 
-    if (
-      err instanceof TypeError &&
-      /fetch/i.test(err.message)
-    ) {
-      throw new Error(
-        'Tidak dapat menghubungi API proxy. Periksa koneksi dan endpoint /api/proxy.'
-      );
-    }
-
-    throw err;
-
+    throw error;
   } finally {
     clearTimeout(timeoutId);
   }

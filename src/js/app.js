@@ -11,11 +11,9 @@ function updateStoreTollVisibility(){
     row.classList.toggle('hidden',!(special||mutation));
     const label=row.querySelector('label');
     if(label)label.textContent=special?'Toll (Opsional)':'Biaya Tol';
-    const dual=row.querySelector('.dual'),fu=row.querySelector('.fu'),fc=row.querySelector('.fc');
+    const dual=row.querySelector('.dual'),fu=row.querySelector('.fu'),fc=row.querySelector('.fc'),preview=row.querySelector('.preview');
     if(special){
-      // ADW Serang & ADW Rangkas: Toll tetap opsional, tetapi bukti foto
-      // wajib bisa dipilih melalui Upload atau Camera seperti biaya lainnya.
-      dual?.classList.remove('hidden');fu?.classList.remove('hidden');fc?.classList.remove('hidden');
+      dual?.classList.add('hidden');fu?.classList.add('hidden');fc?.classList.add('hidden');preview?.classList.add('hidden');
       let hint=row.querySelector('.tollOptionalHint');
       if(!hint){hint=document.createElement('div');hint.className='tollOptionalHint';hint.style.cssText='font-size:11px;color:#94a3b8;margin-top:5px';hint.textContent='Opsional · isi nominal jika ada';row.querySelector('.money')?.after(hint)}
       const input=row.querySelector('.cost');if(input)input.placeholder='xx.xxx.xxx';
@@ -909,6 +907,7 @@ async function openSummaryUnlocked(){
   id('stepBadge').classList.add('hidden');
   applySummaryScreenLabels();
   ensureCallsheetDashboardPanel();
+  ensureSummaryWorkerMonitorPanel();
   // Loader hanya berada di area Summary; halaman/form sebelumnya tidak diblokir overlay.
   id('summaryContent').classList.remove('hidden');
   id('summaryLoading').textContent='Memuat data Summary dan daftar Callsheet...';
@@ -921,6 +920,61 @@ async function openSummaryUnlocked(){
   // Kedua sumber data dimuat bersamaan; layar tidak menunggu request pertama selesai.
   Promise.allSettled([loadSummary(true),loadDashboardCallsheetRows(true)]);
 }function closeSummary(){id('summaryScreen').classList.add('hidden');id('form').classList.remove('hidden');id('progress').classList.remove('hidden');id('stepBadge').classList.remove('hidden');DASHBOARD_ROLE='';scrollTo({top:0})}
+
+// ================= CALLSHEET WORKER MONITOR (SUMMARY) =================
+let SUMMARY_WORKER_AUTH=false, SUMMARY_WORKER_DATA=null, SUMMARY_WORKER_REFRESH_TIMER=null;
+function ensureSummaryWorkerMonitorPanel(){
+  const host=id('summaryContent'); if(!host)return;
+  let panel=id('summaryWorkerMonitorPanel');
+  if(!panel){
+    panel=document.createElement('section'); panel.id='summaryWorkerMonitorPanel';
+    panel.className='summaryPanel'; panel.style.cssText='margin:0 0 16px;padding:16px;border:1px solid #dbe3ee;border-radius:16px;background:#fff;';
+    panel.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div><h2 style="margin:0;font-size:16px">⚙️ Callsheet • Worker Monitor</h2><small style="color:#64748b">Kontrol antrean dan Worker PDF</small></div><span id="summaryWorkerLockBadge" style="font-size:11px;font-weight:700;color:#92400e;background:#fef3c7;border-radius:20px;padding:5px 9px">PROTECTED</span></div>
+    <div id="summaryWorkerGate" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="summaryWorkerPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Password Worker Monitor" style="flex:1;min-width:150px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px"><button id="summaryWorkerUnlock" type="button" class="primary3d">Buka Monitor</button><div id="summaryWorkerGateError" style="width:100%;font-size:12px;color:#b91c1c"></div></div>
+    <div id="summaryWorkerBody" style="display:none"><div id="summaryWorkerStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:8px;margin:12px 0"></div>
+    <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:12px 0"><label style="font-size:12px;font-weight:700;display:grid;gap:5px">Jumlah Worker PDF (1–20)<input id="summaryWorkerCount" type="number" min="1" max="20" step="1" style="width:125px;padding:9px;border:1px solid #cbd5e1;border-radius:9px"></label><button id="summaryWorkerApplyCount" type="button" class="secondary3d">Terapkan</button><button id="summaryWorkerHealth" type="button" class="secondary3d">🩺 Check Health</button><button id="summaryWorkerRefresh" type="button" class="secondary3d">↻ Refresh</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="summaryWorkerPlay" type="button" class="primary3d">▶ Play / Start</button><button id="summaryWorkerStop" type="button" class="secondary3d">⏸ Stop / Pause</button><button id="summaryWorkerResume" type="button" class="secondary3d">⏵ Resume</button><button id="summaryWorkerLock" type="button" class="secondary3d">Kunci Monitor</button></div>
+    <div id="summaryWorkerHealthText" style="font-size:12px;color:#475569;margin:8px 0"></div><div id="summaryWorkerPoolStatus" style="font-size:13px;font-weight:700;margin:8px 0"></div>
+    <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:420px" id="summaryWorkerTable"><thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0">Worker</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0">Status</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0">Trigger</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0">Heartbeat</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0">Detail</th></tr></thead><tbody></tbody></table></div><div id="summaryWorkerMaintenance" style="font-size:12px;color:#64748b;margin-top:10px"></div></div>`;
+    host.insertBefore(panel,host.firstChild);
+    id('summaryWorkerUnlock').onclick=unlockSummaryWorkerMonitor;
+    id('summaryWorkerPin').addEventListener('keydown',e=>{if(e.key==='Enter')unlockSummaryWorkerMonitor()});
+    id('summaryWorkerApplyCount').onclick=applySummaryWorkerCount;
+    id('summaryWorkerHealth').onclick=checkSummaryWorkerHealth;
+    id('summaryWorkerRefresh').onclick=refreshSummaryWorkerMonitor;
+    id('summaryWorkerPlay').onclick=()=>runSummaryWorkerAction('workerStart','Worker Pool berhasil dijalankan.');
+    id('summaryWorkerStop').onclick=()=>runSummaryWorkerAction('workerPause','Worker Pool dihentikan sementara.');
+    id('summaryWorkerResume').onclick=()=>runSummaryWorkerAction('workerResume','Worker Pool dilanjutkan.');
+    id('summaryWorkerLock').onclick=lockSummaryWorkerMonitor;
+  }
+}
+async function unlockSummaryWorkerMonitor(){
+  const pin=id('summaryWorkerPin').value.trim(),err=id('summaryWorkerGateError'),btn=id('summaryWorkerUnlock');
+  err.textContent=''; if(!pin){err.textContent='Masukkan password.';return}
+  btn.disabled=true;btn.textContent='Memeriksa...';
+  try{
+    const r=await api('workerAuth',{pin}); if(!r||!r.ok)throw new Error(r&&r.message||'Password salah.');
+    SUMMARY_WORKER_AUTH=true; id('summaryWorkerGate').style.display='none';id('summaryWorkerBody').style.display='block';id('summaryWorkerLockBadge').textContent='UNLOCKED';id('summaryWorkerLockBadge').style.cssText='font-size:11px;font-weight:700;color:#166534;background:#dcfce7;border-radius:20px;padding:5px 9px';
+    await refreshSummaryWorkerMonitor();
+    clearInterval(SUMMARY_WORKER_REFRESH_TIMER);SUMMARY_WORKER_REFRESH_TIMER=setInterval(()=>{if(SUMMARY_WORKER_AUTH)refreshSummaryWorkerMonitor(true)},15000);
+  }catch(e){err.textContent=e.message}
+  finally{btn.disabled=false;btn.textContent='Buka Monitor'}
+}
+function lockSummaryWorkerMonitor(){SUMMARY_WORKER_AUTH=false;clearInterval(SUMMARY_WORKER_REFRESH_TIMER);SUMMARY_WORKER_REFRESH_TIMER=null;id('summaryWorkerBody').style.display='none';id('summaryWorkerGate').style.display='flex';id('summaryWorkerPin').value='';id('summaryWorkerGateError').textContent='';id('summaryWorkerLockBadge').textContent='PROTECTED';id('summaryWorkerLockBadge').style.cssText='font-size:11px;font-weight:700;color:#92400e;background:#fef3c7;border-radius:20px;padding:5px 9px'}
+async function workerApi(action,payload={}){if(!SUMMARY_WORKER_AUTH)throw new Error('Monitor terkunci.');return api(action,{...payload,pin:'994081'})}
+async function refreshSummaryWorkerMonitor(silent=false){if(!SUMMARY_WORKER_AUTH)return;try{const r=await workerApi('workerMonitor');if(!r||!r.ok)throw new Error(r&&r.message||'Gagal mengambil status Worker.');SUMMARY_WORKER_DATA=r.data;renderSummaryWorkerMonitor(r.data);if(!silent)toast('Worker Monitor diperbarui.')}catch(e){const el=id('summaryWorkerPoolStatus');if(el)el.textContent='Gagal memuat Worker Monitor: '+e.message}}
+function renderSummaryWorkerMonitor(d){
+  if(!d)return;const c=d.counts||{},stats=[['PENDING',c.PENDING||0,'#b45309'],['PROCESSING',c.PROCESSING||0,'#2563eb'],['DONE',c.DONE||0,'#15803d'],['ERROR',c.ERROR||0,'#b91c1c']];
+  id('summaryWorkerStats').innerHTML=stats.map(x=>`<div style="padding:10px;border-radius:11px;background:#f8fafc;border:1px solid #e2e8f0"><div style="font-size:22px;font-weight:800;color:${x[2]}">${Number(x[1]).toLocaleString('id-ID')}</div><div style="font-size:10px;color:#64748b;font-weight:700">${x[0]}</div></div>`).join('');
+  id('summaryWorkerCount').value=d.workerCount||1;id('summaryWorkerPoolStatus').textContent='Pool: '+(d.pool||'UNKNOWN')+' · Worker PDF: '+(d.workerCount||0)+' · Maintenance: '+(d.maintenanceWorkerCount||0);
+  const workers=d.workers||[];id('summaryWorkerTable').querySelector('tbody').innerHTML=workers.map(w=>`<tr><td style="padding:7px;border-bottom:1px solid #f1f5f9">W${String(w.worker).padStart(2,'0')}${w.enabled?'':' · Off'}</td><td style="padding:7px;border-bottom:1px solid #f1f5f9;font-weight:700">${esc(w.displayState||w.state||'UNKNOWN')}</td><td style="padding:7px;border-bottom:1px solid #f1f5f9">${w.trigger?'Aktif':'—'}</td><td style="padding:7px;border-bottom:1px solid #f1f5f9">${w.ageSeconds==null?'—':w.ageSeconds+' dtk'}</td><td style="padding:7px;border-bottom:1px solid #f1f5f9">${esc(w.detail||'')}</td></tr>`).join('');
+  id('summaryWorkerMaintenance').textContent='Maintenance workers: '+(d.maintenanceWorkers||[]).map(w=>'M'+w.worker+': '+w.state+(w.trigger?' (trigger)':'')).join(' · ');
+}
+async function runSummaryWorkerAction(action,success){try{const r=await workerApi(action);if(!r||r.ok===false)throw new Error(r&&r.message||'Aksi gagal.');toast(success);await refreshSummaryWorkerMonitor(true)}catch(e){toast('Worker: '+e.message)}}
+async function applySummaryWorkerCount(){const input=id('summaryWorkerCount'),n=Number(input.value);if(!Number.isInteger(n)||n<1||n>20){toast('Jumlah Worker harus 1–20.');return}try{const r=await workerApi('workerSetLimit',{count:n});if(!r||r.ok===false)throw new Error(r&&r.message||'Gagal mengubah jumlah Worker.');toast('Jumlah Worker disetel menjadi '+(r.workerCount||n)+'.');await refreshSummaryWorkerMonitor(true)}catch(e){toast(e.message)}}
+async function checkSummaryWorkerHealth(){const out=id('summaryWorkerHealthText');out.textContent='Memeriksa kondisi Worker...';try{const r=await workerApi('workerHealth');if(!r||!r.ok)throw new Error(r&&r.message||'Health check gagal.');const d=r.data||{};out.textContent='Health Check · Pool '+d.pool+' · Worker '+d.configuredWorkers+' · Trigger '+d.workerTriggers+' · Dicek '+new Date(d.checkedAt||Date.now()).toLocaleString('id-ID')+(d.warning?' · PERINGATAN: '+d.warning:' · Tidak ada peringatan trigger.');await refreshSummaryWorkerMonitor(true)}catch(e){out.textContent='Health Check gagal: '+e.message}}
+// ================= END WORKER MONITOR =================
+
 function ensureCallsheetDashboardPanel(){
   const host=id('summaryContent');if(!host)return;
   let panel=id('callsheetDashboardPanel');

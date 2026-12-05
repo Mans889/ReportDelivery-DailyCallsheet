@@ -89,7 +89,7 @@ function syncRitase(){$$('.storeCard').forEach((b,i)=>{const ri=Math.min(i,Math.
 function areaCrews(){
   let all=DATA.crews||[];
   const selectedArea=String(id('area')?.value||'').trim();
-  const sfpAreas=['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'];
+  const sfpAreas=['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'];
   if(id('choiceSfp')?.checked){
     const allowed=sfpAreas.map(norm);
     all=all.filter(x=>allowed.includes(norm(x.appArea||x.area)));
@@ -554,9 +554,9 @@ function validate2(){
   const wantMutation=id('choiceMutation').checked;
   const wantStandby=!!id('choiceStandby')?.checked;
   const wantSfp=!!id('choiceSfp')?.checked;
-  const sfpAreas=['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
+  const sfpAreas=['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm);
   if(!wantStores&&!wantMutation&&!wantStandby&&!wantSfp)return toast('Pilih salah satu proses pengiriman.'),false;
-  if(wantSfp&&!sfpAreas.includes(norm(id('area')?.value)))return toast('Delivery SFP hanya tersedia untuk ADW Pondok Pinang, ADW Jakarta Timur A, ADW Jakarta Selatan, dan ADW Jakarta Pusat.'),false;
+  if(wantSfp&&!sfpAreas.includes(norm(id('area')?.value)))return toast('Delivery SFP hanya tersedia untuk DPC Pondok Pinang, ADW Jakarta Timur A, ADW Jakarta Selatan, dan ADW Jakarta Pusat.'),false;
   if(wantSfp){ensureSfpUI_();const rows=readSfpStores_();if(!rows.length)return toast('Tambahkan minimal satu toko Delivery SFP.'),false;for(const x of rows){if(!x.jobOrder||!x.name||!x.storeArea)return toast('Lengkapi No. Job Order, Nama Toko, dan Area Toko pada seluruh baris Delivery SFP.'),false;}}
   if(wantStores){
     const boxes=$$('.storeCard');
@@ -1369,7 +1369,7 @@ document.addEventListener('pointerdown',e=>{
   if(!e.target.closest('.storeLookupField')&&!e.target.closest('.crewLookupField'))hideAllLookupSuggests_();
 });
 setupCrewRealtimeLookup();
-id('choiceStore').onchange=()=>syncModeSelection('store');id('choiceMutation').onchange=()=>syncModeSelection('mutation');id('choiceStandby')?.addEventListener('change',()=>syncModeSelection('standby'));id('choiceSfp')?.addEventListener('change',()=>{syncModeSelection('sfp');refreshCrewLists();if(id('choiceSfp').checked&&!['ADW Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm).includes(norm(id('area').value)))toast('Delivery SFP hanya untuk 4 area yang ditentukan. Kembali ke Langkah 1 dan pilih salah satu area SFP.');});if(id('standbyJobOrder'))id('standbyJobOrder').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
+id('choiceStore').onchange=()=>syncModeSelection('store');id('choiceMutation').onchange=()=>syncModeSelection('mutation');id('choiceStandby')?.addEventListener('change',()=>syncModeSelection('standby'));id('choiceSfp')?.addEventListener('change',()=>{syncModeSelection('sfp');refreshCrewLists();if(id('choiceSfp').checked&&!['DPC Pondok Pinang','ADW Jakarta Timur A','ADW Jakarta Selatan','ADW Jakarta Pusat'].map(norm).includes(norm(id('area').value)))toast('Delivery SFP hanya untuk 4 area yang ditentukan. Kembali ke Langkah 1 dan pilih salah satu area SFP.');});if(id('standbyJobOrder'))id('standbyJobOrder').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
 id('overtimeReason').addEventListener('focus',()=>refreshOvertimeReasons(true));id('overtimeReason').addEventListener('pointerdown',()=>refreshOvertimeReasons());id('addStore').onclick=()=>{storeCard();syncRitase()};
 id('area').onchange=refreshArea;id('date').onchange=()=>{const c=areaCrews().find(x=>String(x.crewId||'').toLowerCase()===String(id('crewId').value||'').trim().toLowerCase());if(c)autoTime(c)};id('helper').oninput=e=>e.target.value=proper(e.target.value);id('plate').oninput=e=>e.target.value=plate(e.target.value);id('timeOut').placeholder='HH:MM (00:00–24:00)';id('timeOut').setAttribute('inputmode','numeric');id('timeOut').oninput=e=>{let d=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;updateOvertimeReason()};['kmStart','kmEnd'].forEach(x=>id(x).oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');updateKmWarning()});id('mutation').onchange=()=>{const on=id('mutation').checked;id('mutationRows').classList.toggle('hidden',!on);if(on)mutationMarkup();else id('mutationRows').innerHTML='';updateStoreTollVisibility()};
 $$('.odoUpload').forEach(b=>b.onclick=()=>id(b.dataset.odo==='start'?'odoStartUpload':'odoEndUpload').click());[['odoStartUpload','odoStartPreview','start'],['odoEndUpload','odoEndPreview','end']].forEach(([f,p,k])=>id(f).onchange=()=>setPhoto(id(f).files[0],id(p),null,k));

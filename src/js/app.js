@@ -712,8 +712,16 @@ function weekFromIsoDate(iso){
   const startYear=new Date(d.getFullYear(),0,1);
   const days=Math.floor((d-startYear)/86400000);
   const wk=Math.ceil((days+startYear.getDay()+1)/7);
-  return 'Week '+wk;
+  return 'W'+wk;
 }
+
+function normalizeWeekLabel(v){
+  const s=String(v||'').trim();
+  if(!s)return '';
+  const m=s.match(/^(?:W|Week\s*)0*(\d+)$/i);
+  return m?'W'+String(Number(m[1])):s;
+}
+
 function extractSummaryArray(raw){
   if(Array.isArray(raw))return raw;
   if(raw&&typeof raw==='object'){
@@ -1089,7 +1097,7 @@ async function loadSummary(silent=false){
   }
   try{
     const raw=await api('summary');
-    SUMMARY=extractSummaryArray(raw);
+    SUMMARY=extractSummaryArray(raw).map(x=>Object.assign({},x,{week:normalizeWeekLabel(x.week)}));
     SUMMARY_MASTER_CREWS=extractMasterCrewsFromSummary(raw);
     SUMMARY_AREA_TOTALS=extractAreaTotals(raw,SUMMARY_MASTER_CREWS);
     fillSummaryFilters();
@@ -1107,7 +1115,7 @@ function fillSummaryFilters(){
   const dates=[...new Set(SUMMARY.map(x=>summaryDateKey(x.date)).filter(Boolean))].sort().reverse(),oldD=id('summaryDate').value;
   id('summaryDate').innerHTML='<option value="">Semua Tanggal</option>'+dates.map(x=>`<option value="${esc(x)}">${esc(formatSummaryDateLabel(x))}</option>`).join('');
   id('summaryDate').value=dates.includes(oldD)?oldD:'';
-  const w=[...new Set(SUMMARY.map(x=>String(x.week||'').trim()).filter(Boolean))].sort((a,b)=>num(a)-num(b)),
+  const w=[...new Set(SUMMARY.map(x=>normalizeWeekLabel(x.week)).filter(Boolean))].sort((a,b)=>num(a)-num(b)),
         a=[...new Set([...Object.keys(SUMMARY_AREA_TOTALS),...SUMMARY.map(x=>String(x.area||'').trim())].filter(Boolean))].sort(),
         oldW=id('summaryWeek').value,
         oldA=id('summaryArea').value;
@@ -1135,7 +1143,7 @@ function renderSummary(){
 
   const areaBaseRows=SUMMARY.filter(x=>
     (!selDate||summaryDateKey(x.date)===selDate)
-    &&(!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))
+    &&(!selWeek||normalizeWeekLabel(x.week)===normalizeWeekLabel(selWeek)||num(x.week)===num(selWeek))
     &&(!selArea||norm(x.area)===norm(selArea))
   );
   const rows=areaBaseRows.filter(x=>!selDriver||normKey(x.driver)===normKey(selDriver));
@@ -1158,23 +1166,32 @@ function renderSummary(){
   id('kpiOt').textContent=totalKpiOt;
   id('kpiStore').textContent=stores.size;
   id('kpiMutation').textContent=muts.size;
-  id('kpiRp').textContent='Rp '+rp(rows.reduce((a,x)=>a+Number(x.reimbursement||0),0));
+  const reimbursementByTrip=new Map();
+  rows.forEach(x=>{const tk=String(x.trip||[summaryDateKey(x.date),x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();if(!reimbursementByTrip.has(tk))reimbursementByTrip.set(tk,Number(x.reimbursement||0));});
+  id('kpiRp').textContent='Rp '+rp([...reimbursementByTrip.values()].reduce((a,v)=>a+v,0));
 
   const area={};
   areaBaseRows.forEach(x=>{
     const areaKey=String(x.area||'').trim();
     if(!areaKey)return;
-    if(!area[areaKey])area[areaKey]={area:areaKey,tr:new Set,otTrips:new Set,ot:0,st:new Set,mu:new Set,rp:0};
+    if(!area[areaKey])area[areaKey]={area:areaKey,unitDays:new Set,otTrips:new Set,ot:0,st:new Set,mu:new Set,rpTrips:new Set,rp:0};
     const a=area[areaKey];
-    const tk=String(x.trip||[x.week,x.date,x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();
-    a.tr.add(x.trip);
+    const dateKey=summaryDateKey(x.date)||String(x.date||'');
+    const tk=String(x.trip||[dateKey,x.area,x.unit,x.driver,x.crewId,x.plate].join('|')).trim().toUpperCase();
+    // Hitung kendaraan unik per hari, bukan jumlah baris/ritase.
+    const vehicle=String(x.plate||'').trim().toUpperCase()||String(x.crewId||'').trim().toUpperCase()||String(x.driver||'').trim().toUpperCase();
+    if(vehicle)a.unitDays.add(dateKey+'|'+vehicle);
     if(!a.otTrips.has(tk)){
       a.otTrips.add(tk);
       a.ot+=Number(x.overtime||0);
     }
     if(x.store)a.st.add(x.store);
-    if(x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim()))a.mu.add(x.trip||x.mutation);
-    a.rp+=Number(x.reimbursement||0);
+    if(x.mutation&&/^(ya|yes|y|true|1)$/i.test(String(x.mutation).trim()))a.mu.add(tk);
+    // Biaya reimbursement diulang pada setiap baris toko; jumlahkan satu kali per callsheet.
+    if(!a.rpTrips.has(tk)){
+      a.rpTrips.add(tk);
+      a.rp+=Number(x.reimbursement||0);
+    }
   });
 
   const sortedAreas=Object.values(area)
@@ -1184,7 +1201,7 @@ function renderSummary(){
       const days=new Set(areaBaseRows.filter(x=>norm(x.area)===norm(item.area)).map(x=>summaryDateKey(x.date)).filter(Boolean)).size||1;
       return {
         area:item.area,
-        unitCount:item.tr.size,
+        unitCount:item.unitDays.size,
         totalUnit:Number(SUMMARY_AREA_TOTALS[item.area]||0)*days,
         ot:item.ot,
         storeCount:item.st.size,
@@ -1196,9 +1213,10 @@ function renderSummary(){
     .sort((a,b)=>b.rp-a.rp||b.unitCount-a.unitCount||a.area.localeCompare(b.area,'id'));
 
   id('areaSummaryTable').innerHTML='<thead><tr><th>Area</th><th>Total Unit</th><th>Unit</th><th>Overtime</th><th>Toko</th><th>Mutasi</th><th>Reimbursement</th></tr></thead><tbody>'+sortedAreas.map(k=>{
-    const isComplete=k.totalUnit>0&&k.unitCount>=k.totalUnit;
-    const unitColor=isComplete?'#16a34a':'#dc2626';
-    return `<tr><td>${esc(k.area)}</td><td>${k.totalUnit}</td><td><span style="color:${unitColor};font-weight:700;">${k.unitCount}</span></td><td>${k.ot}</td><td>${k.storeCount}</td><td>${k.mutCount}</td><td>Rp ${rp(k.rp)}</td></tr>`;
+    const isComplete=k.totalUnit>0&&k.unitCount===k.totalUnit;
+    const overCapacity=k.totalUnit>0&&k.unitCount>k.totalUnit;
+    const unitColor=overCapacity?'#dc2626':(isComplete?'#16a34a':'#2563eb');
+    return `<tr><td>${esc(k.area)}</td><td>${k.totalUnit}</td><td><span title="${overCapacity?'Melebihi kapasitas; periksa data kendaraan/tanggal':(isComplete?'Sesuai kapasitas':'Di bawah kapasitas')}" style="color:${unitColor};font-weight:700;">${k.unitCount}${overCapacity?' ⚠':''}</span></td><td>${k.ot}</td><td>${k.storeCount}</td><td>${k.mutCount}</td><td>Rp ${rp(k.rp)}</td></tr>`;
   }).join('')+'</tbody>';
 
   // Un-Report dihitung per tanggal, bukan berdasarkan gabungan semua tanggal.
@@ -1208,7 +1226,7 @@ function renderSummary(){
   const unreportTable=ensureUnreportPanel();
   if(unreportTable){
     const reportScopeRows=SUMMARY.filter(x=>
-      (!selWeek||String(x.week||'').trim()===selWeek||num(x.week)===num(selWeek))
+      (!selWeek||normalizeWeekLabel(x.week)===normalizeWeekLabel(selWeek)||num(x.week)===num(selWeek))
       &&(!selArea||norm(x.area)===norm(selArea))
       &&(!selDate||summaryDateKey(x.date)===selDate)
     );
@@ -1229,7 +1247,7 @@ function renderSummary(){
         if(cid)reportedSet.add(ar+'|cid|'+cid);
       });
       const weekRow=dateRows.find(x=>x.week)||reportScopeRows.find(x=>x.week);
-      const targetWeek=selWeek||(weekRow?String(weekRow.week).trim():weekFromIsoDate(dateIso));
+      const targetWeek=normalizeWeekLabel(selWeek||(weekRow?String(weekRow.week).trim():weekFromIsoDate(dateIso)));
       const seenMasterDriver=new Set();
       masterList.forEach(m=>{
         const areaName=String(m.area||'').trim();

@@ -105,7 +105,7 @@ export default async function handler(req, res) {
     return res.status(timedOut ? 504 : 502).json({
       ok: false,
       message: timedOut
-        ? "Google Apps Script tidak merespons dalam 25 detik."
+        ? "MasterRouter melewati batas tunggu 25 detik. Periksa Execution Log dan status Worker Area."
         : `Proxy gagal menghubungi Google Apps Script: ${String(err?.message || err)}`
     });
   } finally {

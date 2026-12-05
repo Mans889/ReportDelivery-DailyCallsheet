@@ -53,7 +53,7 @@ export async function api(action, payload = {}) {
   } catch (error) {
     if (error?.name === "AbortError") {
       throw new Error(
-        `Request "${action}" melewati batas waktu ${API_TIMEOUT_MS / 1000} detik. Periksa koneksi proxy dan Google Apps Script.`
+        `Request "${action}" melewati batas waktu ${API_TIMEOUT_MS / 1000} detik. Periksa koneksi proxy, MasterRouter, dan log Worker Area.`
       );
     }
 
